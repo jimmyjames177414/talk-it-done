@@ -1,6 +1,6 @@
 // A stand-in for one Claude Code session in a pretend home: its entry, its transcript, its socket, and the real hook, run at the moments when Claude Code runs it.
 // No model and no Claude Code: what it is asked is only written down, and the test says what it does and answers
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createConnection, createServer } from 'node:net';
@@ -14,30 +14,35 @@ export async function pretendSession(home, { id = '11111111-0000-4000-8000-00000
   const is = (next, more = {}) => { status = next; put(`.claude/sessions/${pid}.json`, { pid, sessionId: id, name: label, cwd: '/work/zebra', kind: 'interactive', version: '2.1.358', status, statusUpdatedAt: Date.now(), messagingSocketPath: sock, ...more }); };
   const line = d => { mkdirSync(dirname(at(file)), { recursive: true }); appendFileSync(at(file), `${JSON.stringify({ timestamp: new Date().toISOString(), ...d })}\n`); };
   const check = () => put(`.local/state/talk-it-done/checkin/${id}.json`, { v: 1, pid, at: Date.now() });
-  // As Claude Code runs it: PreToolUse through the line in settings.json, the others by themselves. It takes this test for no Claude, so it is checked in again after
-  const hook = (event, more = {}) => {
+  // As Claude Code runs it: PreToolUse through the line in settings.json, the others by themselves. It takes this test for no Claude, so it is checked in again after.
+  // Never spawnSync: this process holds the socket of the session, and while it stands still nobody can reach the session
+  const hook = async (event, more = {}) => {
     const input = JSON.stringify({ session_id: id, hook_event_name: event, transcript_path: at(file), cwd: '/work/zebra', ...more }), env = { HOME: home, PATH: process.env.PATH };
-    const r = event === 'PreToolUse' ? spawnSync('sh', ['-c', entry(event).hooks[0].command], { input, env, encoding: 'utf8' }) : spawnSync(process.execPath, [HOOK, event], { input, env, encoding: 'utf8' });
-    if (checked) check(); return r.status ? { blocked: r.status } : r.stdout ? JSON.parse(r.stdout).hookSpecificOutput : null;
+    const p = event === 'PreToolUse' ? spawn('sh', ['-c', entry(event).hooks[0].command], { env, stdio: ['pipe', 'pipe', 'ignore'] }) : spawn(process.execPath, [HOOK, event], { env, stdio: ['pipe', 'pipe', 'ignore'] });
+    let out = ''; p.stdout.on('data', d => { out += d; }); p.stdin.on('error', () => {}).end(input); const code = await new Promise(r => p.on('close', r));
+    if (checked) check(); return code !== 0 ? { blocked: code } : out ? JSON.parse(out).hookSpecificOutput : null;
   };
   put('.claude/settings.json', { hooks: { PreToolUse: [entry('PreToolUse')] } }); if (checked) check();
   line({ type: 'user', origin: { kind: 'human' }, message: { content: 'Paint the giraffe' } }); line({ type: 'assistant', message: { model: 'claude-opus-5-6', content: [{ type: 'text', text: 'The giraffe has its spots now.' }] } }); line({ type: 'system', subtype: 'turn_duration' }); is('idle');
   put(`.claude/sessions/${pid}.${createHash('sha256').update(sock.toLowerCase()).digest('hex')}.key`, { peerToken: `token-${id.slice(0, 4)}` });
   const server = createServer(c => {
-    let buf = '', auth = ''; c.on('error', () => {}).on('data', d => {
+    let buf = '', auth = '', turn = Promise.resolve(); c.on('error', () => {}).on('data', d => {
       buf += d; for (let i; (i = buf.indexOf('\n')) >= 0; buf = buf.slice(i + 1)) {
         const m = JSON.parse(buf.slice(0, i)); if (m.type === 'auth') { auth = m.token; continue; } if (auth !== `token-${id.slice(0, 4)}`) return c.destroy();
-        const text = m.message.content; got.push(text); is('busy'); outs.push(hook('UserPromptSubmit', { prompt: text })); line({ type: 'user', origin: { kind: 'peer' }, message: { content: text } }); is('busy');
-        const back = createConnection(m.from.slice(4)); back.on('error', () => {}); back.end(`${JSON.stringify({ type: 'control', action: 'peer_message_status', orig_msg_id: m.msg_id, status: 'delivered' })}\n`);
+        const text = m.message.content;
+        turn = turn.then(async () => {
+          is('busy'); outs.push(await hook('UserPromptSubmit', { prompt: text })); line({ type: 'user', origin: { kind: 'peer' }, message: { content: text } }); is('busy');
+          const back = createConnection(m.from.slice(4)); back.on('error', () => {}); back.end(`${JSON.stringify({ type: 'control', action: 'peer_message_status', orig_msg_id: m.msg_id, status: 'delivered' })}\n`); got.push(text);
+        });
       }
     });
   });
   await new Promise(r => server.listen(sock, r));
   return { id, got, outs, hook, is, status: () => status, named: next => { label = next; is(status); }, uncheck() { checked = false; writeFileSync(join(state, 'checkin', `${id}.json`), '{}'); },
-    does: (tool_name, tool_input) => { const r = hook('PreToolUse', { tool_name, tool_input }); return r?.permissionDecision || (r?.blocked ? 'blocked' : 'free'); }, reason: (tool_name, tool_input) => hook('PreToolUse', { tool_name, tool_input })?.permissionDecisionReason,
+    does: async (tool_name, tool_input) => { const r = await hook('PreToolUse', { tool_name, tool_input }); return r?.permissionDecision || (r?.blocked ? 'blocked' : 'free'); }, reason: async (tool_name, tool_input) => (await hook('PreToolUse', { tool_name, tool_input }))?.permissionDecisionReason,
     // The end of a turn, with what it wrote
-    says(text) { line({ type: 'assistant', message: { model: 'claude-opus-5-6', content: [{ type: 'text', text }] } }); hook('Stop', { last_assistant_message: text }); line({ type: 'system', subtype: 'turn_duration' }); is('idle'); },
+    async says(text) { line({ type: 'assistant', message: { model: 'claude-opus-5-6', content: [{ type: 'text', text }] } }); await hook('Stop', { last_assistant_message: text }); line({ type: 'system', subtype: 'turn_duration' }); is('idle'); },
     // The person at the keyboard of its terminal
-    types(text) { line({ type: 'user', origin: { kind: 'human' }, message: { content: text } }); hook('UserPromptSubmit', { prompt: text }); }, record: () => { try { return JSON.parse(readFileSync(join(state, 'voice', `${id}.json`), 'utf8')); } catch { return null; } },
+    async types(text) { line({ type: 'user', origin: { kind: 'human' }, message: { content: text } }); await hook('UserPromptSubmit', { prompt: text }); }, record: () => { try { return JSON.parse(readFileSync(join(state, 'voice', `${id}.json`), 'utf8')); } catch { return null; } },
     close: () => new Promise(r => server.close(r)) };
 }

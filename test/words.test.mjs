@@ -93,6 +93,9 @@ test('all the user wrote is spoken; a Spoken line beside it is not said as well,
   assert.equal((await answer('Spoken: Only this. And that.', [])).full, 'Only this. And that.');
   const b = await answer('I found three.\n\nNeeds yes: delete\nSpoken: Delete them?', []); assert.deepEqual([b.body, b.ask, b.full], ['I found three.', 'Delete them?', 'I found three. Delete them?']);
   assert.equal((await answer('I found three. Delete them?\n\nNeeds yes: delete', [])).ask, 'I found three. Delete them?');
+  // The yes never allows what was not said
+  const two = await answer('Needs yes: delete, push\nSpoken: Shall I delete the backups?\nSpoken: Shall I push the typo fix?', []); assert.deepEqual([two.ask, two.sure], ['This would delete something, and push or publish something. Shall I delete the backups? Shall I push the typo fix?', ['delete', 'push']]);
+  assert.match((await answer('Needs yes: push\nSpoken: Shall I delete the notes?', [])).ask, /^This would push or publish something\. Shall I/); assert.deepEqual((({ ask, sure }) => [ask, sure])(await answer('Needs yes: delete (and nothing else)', [])), ['', []]);
   const long = hex(16);
   assert.doesNotMatch((await answer(`Spoken: The token is ${long}`, [])).full, new RegExp(long));
 });

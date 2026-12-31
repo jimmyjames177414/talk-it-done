@@ -65,7 +65,7 @@ const show = (you, text, check, seconds, n) => tell(SPOKEN, { you, text, check, 
 // Only where there is a Show to tap on. TALK_IT_DONE_PAUSE: a pretend program, for the tests
 const pauses = createMedia({ log, ...(process.env.TALK_IT_DONE_PAUSE ? { command: () => JSON.parse(process.env.TALK_IT_DONE_PAUSE) } : {}) }), media = { ...pauses, ready: () => { if (existsSync(SCREEN_DIR)) pauses.ready(); } };
 // May the page be typed on, and in which mode? Read again each time: scripts/screen changes it
-const typing = () => { const b = browserNow(); return b && { on: false, mode: 'conversation', ...typingOf(b), own: !voice }; };
+const typing = () => { const b = browserNow(); return b && { on: false, mode: 'conversation', ...typingOf(b, voice), own: !voice }; };
 const desk = createDesk({ claude, typing, config: { ...config, ...settings(config) }, publish, show, mood, scene, board, turns, video, saved, media, save: s => writePrivate(file, JSON.stringify(s)), log });
 
 let up = false;

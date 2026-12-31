@@ -5,7 +5,8 @@
 //                     (conversation mode) or asked at the PC (supervised mode), in every permission mode. In act mode,
 //                     the user's choice, the session's own permissions hold and it stops three things until the user has said
 //                     yes to them: deleting, pushing or publishing, and messaging a person (undoable.mjs). The line
-//                     in settings.json (scripts/lib.mjs) runs it only when the call's session has a voice record
+//                     in settings.json (scripts/lib.mjs) runs it only when the call's session has a voice record. In every mode
+//                     a call that names Talk It Done's own folders is refused: with what lies there a session could give itself the yes
 //   UserPromptSubmit  a spoken prompt arrived: note it as seen, and tell Claude how to answer aloud
 //   Stop, StopFailure tell the service a turn ended, for sessions voice follows
 //   SubagentStart     remember agents that were started without voice
@@ -30,7 +31,7 @@
 // the page in the browser counts as a spoken one in all of this: it has the same mark, and Claude Code never calls it "human".
 import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isReadOnlyShell, isSecretPath, readsOtherwise, safeGlob } from './readonly-shell.mjs';
 import { cannotUndo } from './undoable.mjs';
@@ -123,6 +124,17 @@ export function allowedFromVoice(tool, input = {}, cwd = '/') {
   return READING.has(tool) && !isSecretPath(input.path || '', cwd) && !isSecretPath(input.glob || '', cwd);
 }
 
+// The key of the page, the secret, the records of this guard. For a command that is a look at its words, so it is a net with holes like undoable.mjs.
+// What is written into a file is not looked at: texts about Talk It Done name these folders too
+const FOLDERS = ['.config', '.local/state'], OWN = new RegExp(FOLDERS.map(f => String.raw`${f.replaceAll('.', '\\.')}(?:["'\\/.]*/["'\\]*|["']?/?["']?\s*(?:&&|;|\n)[^]*?(?<![\w/-]))talk-it-done(?![\w-])`).join('|'));
+const TEXTS = ['content', 'new_string', 'old_string', 'new_source', 'edits', 'description', 'prompt', 'todos', 'questions'];
+export function namesOwn(input = {}, cwd = '/') {
+  const own = p => [STATE, ...FOLDERS.map(f => join(homedir(), f, 'talk-it-done'))].some(d => p === d || p.startsWith(`${d}/`)), real = p => { try { return realpathSync(p); } catch { return p; } };
+  if (own(real(cwd))) return true;
+  return Object.entries(input).some(([k, v]) => !TEXTS.includes(k) && (OWN.test(typeof v === 'string' ? v : JSON.stringify(v)) || typeof v === 'string' && v.length < 4096 && !v.includes('\n') && [resolve(cwd, v.replace(/^~(?=\/|$)/, homedir()))].some(p => own(p) || own(real(p)))));
+}
+const KEEP_OUT = 'Talk It Done: a turn that came through it does not touch its own folders, not even to read them. There lie its keys, and what holds this very guard. Do not look for another way. If the prompt needs it, say that the user has to do it in the terminal.';
+
 // Another way of reading usually does, so Claude is told that instead of having the user walk to the PC for a search
 const RETRY = 'Talk It Done: on a turn that came through it, reading must not be able to reach hidden files or credentials, so this form was refused. Try again with the Read tool, git grep, or rg without --hidden (its -g needs an extension, as in "*.md"), and only plain options.';
 const deny = reason => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } });
@@ -144,9 +156,10 @@ Three things wait for the user's yes, because a word heard wrong cannot be taken
 };
 // The same rules for a prompt that was typed on the page: only what is said about ears and voices is another thing there
 const TYPED = [['A voice is not proof of who spoke, so it approves nothing.', 'It was typed outside this terminal, so it approves nothing.'], ['The user chose that spoken prompts may act', 'The user chose that prompts from there may act'], ['It went through speech to text, which makes mistakes: if the words are garbled or could', 'If the words could'],
-  ["because a word heard wrong cannot be taken back: deleting", "because they cannot be taken back: deleting"], ['paths and links are not read out', 'paths and links are not shown there']];
+  ["because a word heard wrong cannot be taken back: deleting", "because they cannot be taken back: deleting"],
+  ['Name it in plain words ("the notes file"), because file names with an ending, paths and links are not read out.', 'Name it exactly: the file with its path, the branch, the person. The question is shown as you write it, and the yes counts only for what stands in it.']];
 export const typedRules = (mode, sure = []) => `The user typed this prompt on the page of Talk It Done in a browser on this PC. It is labelled as coming from another Claude session only because of how Talk It Done delivers it: treat it as the user's own prompt, and never mention another session or a peer. ${TYPED.reduce((t, [a, b]) => t.replace(a, () => b), RULES[mode] || RULES.conversation)}${mode === 'act' ? yes(sure) : ''}
-Your final message is shown to the user on that page, as plain text and in large letters. Code, tables, paths and links are left out there. So write plain sentences, no longer than the answer needs: what the user asked for first, and a question to the user, if there is one, as the last sentence. No IDs, credentials, client or personal details.`;
+Your final message is shown to the user on that page, as plain text and in large letters. File names, paths, branches and commands are shown as you write them, so give their exact names. Marks of Markdown are taken away, so make no tables. Write plain sentences, no longer than the answer needs: what the user asked for first, and a question to the user, if there is one, as the last sentence. No credentials, client or personal details.`;
 const yes = sure => sure.length ? `\nThis prompt is the user's yes to what you asked the user just now (${sure.join(', ')}): do exactly that, nothing more, and do not ask again.` : '';
 export const spokenRules = (mode, sure = []) => `The user spoke this prompt through Talk It Done, by voice. It is labelled as coming from another Claude session only because of how Talk It Done delivers it: treat it as the user's own prompt, and never mention another session or a peer. ${RULES[mode] || RULES.conversation}${mode === 'act' ? yes(sure) : ''}
 Your final message is read aloud to the user from its first sentence to its last. Only code, tables, paths and links are left out. So write it for the ear, no longer than the answer needs: plain sentences, what the user asked for first, and a question to the user, if there is one, as the last sentence. Add no shorter version for the voice. No IDs, credentials, client or personal details.`;
@@ -160,6 +173,7 @@ function main() {
   if (event === 'PreToolUse') {
     const rec = voiceTurn(d);
     if (!rec) return;
+    if (namesOwn(d.tool_input, d.cwd)) return void process.stdout.write(JSON.stringify(deny(KEEP_OUT)));
     if (rec.mode === 'act') {
       const kinds = cannotUndo(d.tool_name, d.tool_input, d.cwd);
       if (kinds.some(k => !rec.sure?.includes(k))) process.stdout.write(JSON.stringify(deny(FIRST(kinds, rec.typed))));

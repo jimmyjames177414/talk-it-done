@@ -358,7 +358,7 @@ function readConfig() {
   if (!b && (!c.password || typeof c.password !== 'string')) fail('screen.json needs the password of the screen');
   const everyMinutes = c.everyMinutes ?? 5;
   if (!(everyMinutes >= 1 && everyMinutes <= 60)) fail('screen.json: everyMinutes is a number from 1 to 60');
-  return { ...(b ? { browser: b, voice: hasVoice(), typing: typingOf(b) } : { url: c.url, password: c.password }), everyMinutes, scenes: c.scenes !== false };
+  return { ...(b ? { browser: b, voice: hasVoice(), typing: typingOf(b, hasVoice()) } : { url: c.url, password: c.password }), everyMinutes, scenes: c.scenes !== false };
 }
 // May there be sound now? Voice on is the hours the user set in Home Assistant, and its off switch
 const status = () => { try { const s = parse(readFileSync(join(STATE, 'status.json'), 'utf8')); return Date.now() - s.at < 20_000 ? s : null; } catch { return null; } };

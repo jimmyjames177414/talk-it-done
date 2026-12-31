@@ -129,7 +129,7 @@ scripts/screen                   # prints an address: open it in a browser on th
 ```
 
 It is the page of the demo with your sessions on it: what each does, what you asked it last and what it said. No Home Assistant and no Echo. **Click a session and type to it** below the page: the
-answer stands there. It begins in the mode **Conversation only**, so a session may read and answer, and change nothing. `scripts/screen --mode` picks another one, `scripts/screen --typing off`
+answer stands there. It begins in the mode **Conversation only**, so a session may read and answer, and change nothing until you type in its own terminal again. `scripts/screen --mode` picks another one, `scripts/screen --typing off`
 ends the typing. A session that was open before the install takes nothing until you typed in its terminal once. Only this PC can open the page, and that address works once: [docs/browser.md](docs/browser.md).
 
 **3. Home Assistant.** You have none:

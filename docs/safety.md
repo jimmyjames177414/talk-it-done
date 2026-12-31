@@ -18,11 +18,15 @@ for [what you type on the page in the browser](browser.md#type-to-a-session).
 
 ## What you type on the page in the browser
 
-- It goes the way of a spoken request: through the same guard, in the same modes, with the same three things that wait for a yes. The guard holds from the first tool call until you type in the
-  terminal of that session. The page is not that terminal.
+- It goes the way of a spoken request: through the same guard, in the same modes, with the same commands that wait for a yes, and the same holes. The guard holds from the first tool call until you type in the
+  terminal of that session. The page is not that terminal. So after one request in "Conversation only" the session stays read-only until you type there, also for a job it had begun before.
 - **Without Home Assistant the mode is "Conversation only"** until you choose another one in a terminal: `scripts/screen --mode supervised` or `--mode act`. The page shows the mode and cannot change it.
-  A mode that is not known counts as "Conversation only". With Home Assistant its mode and its Voice switch hold for typing too.
-- **A yes is a click** on the button under the question, on this page. A typed "yes" does not count.
+  A mode that is not known counts as "Conversation only". With Home Assistant its mode and its Voice switch hold for typing too, and typing is off until you run `scripts/screen --typing on`.
+- **A yes is a click** on the button under the question, on this page. A typed "yes" does not count. Above the question stands in fixed words what the yes allows, and the question stands there whole, as the session
+  wrote it. Without a question there is no Yes. If the session has said something else since, the yes is not sent. That the question is true is the word of the session.
+- **A session in "Acts without a yes" could click its own Yes.** It runs as you, so it can reach the key of the page and do what the page does. The guard refuses its calls that name the folders `talk-it-done` in `~/.config` and
+  `~/.local/state`, for reading too, but it only looks at the words of a command. In "Conversation only" it cannot do that: there it may only read, and not these files.
+- Answers on this page keep their file names, paths and addresses. Only what has the shape of a key is taken out.
 - `scripts/screen --typing off` and `scripts/screen --remove` end it, also in the middle of a task: a session that works on a typed request may only read from then on.
 - Only the page itself can send: it needs its key, and only the tab that has the page now is heard. What other web pages and other tabs send is refused. A program that runs as you can read that
   key, as it can read all your files: this is no wall against it.
@@ -39,5 +43,5 @@ for [what you type on the page in the browser](browser.md#type-to-a-session).
 | Talk It Done itself | Sends nothing to its author or to anybody else. It has no statistics |
 
 - Every message is signed and tied to its topic, and counts once, for ten seconds. **MQTT and the Show's voice connection are not encrypted**: use a home network you trust.
-- Code, paths, links and likely secrets are taken out before anything is spoken. That is a filter, not a promise.
+- Code, paths, links and likely secrets are taken out before anything is spoken. That is a filter, not a promise. When a spoken question does not say all that your yes would allow, that is said before it.
 - The Show hangs where everybody can read it. Session names and answers stand on it.

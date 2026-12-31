@@ -12,6 +12,8 @@ const PRIVATE = [
   [/\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b/g, ' an address '],
   [/\b\d(?:[ -]?\d){11,18}\b/g, ' a long number '],
 ];
+// For the page in the browser, where the rest may be read: only what has the shape of a key goes
+export const keysOut = text => PRIVATE.slice(0, 4).reduce((t, [re]) => t.replace(re, '(a key, left out)'), text);
 const PATHS = [
   [/\b(?:(?:https?|ftp|file|ssh|mqtts?):\/\/|www\.)\S+?(?=[.,;:!?)\]]*(?:\s|$))/gi, ' a link '],
   [/(?<![\w/])(?:~|\.{1,2})?(?:\/[\w.@+-]+){2,}\/?/g, ' a file '],
@@ -77,13 +79,16 @@ export function parts(text, max = 600) {
 const SPOKEN = /^\W*Spoken:\W*(.+?)\s*$/gim, NEEDS = /^\W*Needs yes:(.*)$/gim;
 // What Claude wants the user's yes for before it does it: voice-hook.mjs tells it to write that line
 export const needs = text => ['delete', 'push', 'message'].filter(k => new RegExp(`\\b${k}`, 'i').test([...String(text).matchAll(NEEDS)].map(m => m[1]).join(' ')));
-// -> { body, ask, full, short }: the whole answer; the question that waits for the user's yes, which comes after it; both; and only its beginning
+// Said before a question that does not say itself what the yes to it allows: the yes must never allow what the user has not heard
+const ALLOWS = { delete: [/\b(?:delet|remov|eras|trash)/i, 'delete something'], push: [/\b(?:push|publish|deploy|releas|merg)/i, 'push or publish something'], message: [/\b(?:send|sent|messag|mail|repl)/i, 'send something to a person'] };
+// -> { body, ask, sure, full, short }: the whole answer; the question that waits for the user's yes, which comes after it; what that yes allows; both; and only its beginning
 export async function answer(text, wakeWords) {
   text = String(text);
-  const line = toSpeech([...text.matchAll(SPOKEN)].at(-1)?.[1] || '', wakeWords), asks = needs(text).length > 0;
+  const kinds = needs(text), asks = kinds.length > 0, line = [...text.matchAll(SPOKEN)].slice(asks ? 0 : -1).map(m => toSpeech(m[1], wakeWords)).join(' ').trim();
   let body = toSpeech(text.replace(SPOKEN, '').replace(NEEDS, ''), wakeWords), ask = asks ? line : '';
   if (!asks) body ||= line;                                           // beside a written answer that line would only say it twice
   else if (!ask) { const all = parts(body, 350); ask = all.pop() || ''; body = all.join(' '); }
+  if (ask && (kinds.length > 1 || !ALLOWS[kinds[0]][0].test(ask))) ask = `This would ${kinds.map(k => ALLOWS[k][1]).join(', and ')}. ${ask}`;
   const full = `${body} ${ask}`.trim();
-  return { body, ask, full, short: parts(full, 350)[0] || '' };
+  return { body, ask, sure: ask ? kinds : [], full, short: parts(full, 350)[0] || '' };
 }

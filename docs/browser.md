@@ -21,7 +21,7 @@ Swipe with the mouse, and click where you would tap. The page keeps its shape an
 | Agents, Clock, and Videos that `scripts/play-on-show` put there | Videos that start by themselves. A new one waits until you click it |
 | The cog, with both assistants. Just Rachel's home has three small films, those of the demo, until you have [her own](films.md) | Her short scenes, until you have them |
 
-**With Home Assistant set up as well** the page is that of the Show, with all its buttons, and the field below it. Voice has to be on for both, and the guard holds.
+**With Home Assistant set up as well** the page is that of the Show, with all its buttons. The field below it comes after `scripts/screen --typing on`. Voice has to be on for both, and the guard holds.
 
 **One page at a time.** It is in the browser or on an Echo Show, not on both: `scripts/screen` takes it, `scripts/screen --remove` gives it back to the Show, and so does `scripts/show --address`.
 In two tabs the newer one has it, and the other one says so.
@@ -32,25 +32,28 @@ Click Sessions, then one of them. Below the page stands a field for it. Enter se
 
 <img src="pictures/typing-page.png" width="640" alt="One session in full: its name, what it was asked last and what it said. Below it a field with a typed question, the button Send, and a line that says which mode holds and how to change it.">
 
-- **What became of it** stands above the field: that it was sent, that the session works on it, or in plain words why it was not taken. The answer stands on the page.
-- **A busy session** gets your request when it is free. Until then you can drop it.
+- **What became of it** stands above the field: that it was sent, that the session works on it, or in plain words why it was not taken. The answer stands on the page as text, with its file names and paths.
+- **A busy session** gets your request when it is free. Until then you can drop it. Only one waits: what you type after it stays in the field.
 - **A session takes nothing** while its guard has not checked in, or while it waits for you in its terminal. The page says so.
-- What you are typing stays when the program starts anew.
+- When the program starts anew, what stands in the field stays. A request that waited is not sent then: the page says so and gives you its words back.
 
 What the session may do is the **mode**. Without Home Assistant you choose it in a terminal, and the page only shows it:
 
 ```bash
-scripts/screen --mode conversation     # it may read and answer, and change nothing. So it begins
+scripts/screen --mode conversation     # it may read and answer, and change nothing. So it begins without Home Assistant
 scripts/screen --mode supervised       # for everything but reading it asks in its terminal
 scripts/screen --mode act              # it does what you ask
 scripts/screen --typing off            # no typing at all. --typing on brings it back
 ```
 
-In the last mode three things still wait: **deleting, publishing and writing to a person**. The question stands above the field with Yes and No, for five minutes. Only a click counts, a typed "yes" does not.
+In the last mode the usual commands for three things still wait: **deleting, publishing and writing to a person**. That is [a net with holes](safety.md#what-waits-for-a-yes), not a wall. The question stands above the field with Yes
+and No, for five minutes: first what your yes would allow, then all that the session asks, as it wrote it. Only a click counts, a typed "yes" does not.
+
+**The mode holds longer than your request.** In the first two modes a session stays that way until you type something in its own terminal, also when it only has to finish a job that runs in the background.
 Each of these commands also prints a new address. You only need it for another browser.
 
-It is on after `scripts/screen`, because the first mode changes nothing and only the key opens the page. A page from before there was typing stays without it until you run `scripts/screen` again.
-With Home Assistant its mode and its Voice switch hold instead. What this protects and what it does not: [docs/safety.md](safety.md#what-you-type-on-the-page-in-the-browser).
+Without Home Assistant it is on after `scripts/screen`, because it begins in the first mode, which changes nothing, and only the key opens the page. A page from before there was typing stays without it until you run `scripts/screen` again.
+With Home Assistant its mode and its Voice switch hold instead, and that mode may be one that acts. So there it is off until you run `scripts/screen --typing on`. What this protects and what it does not: [docs/safety.md](safety.md#what-you-type-on-the-page-in-the-browser).
 
 It goes to the session the way a spoken request does, and that way [is not documented by Anthropic](../README.md#limits).
 

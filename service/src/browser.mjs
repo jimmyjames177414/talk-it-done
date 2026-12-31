@@ -42,12 +42,12 @@ export async function createBrowser({ port, key, away, typed = null, opened = ()
     createReadStream(f.path, { start: from, end: to }).on('error', () => a.destroy()).pipe(a);
   }
 
-  // One thing at a time goes to the page. Its next question brings the answer to the last one
-  function answer(what, ms, status = 200) { const a = waits; waits = null; clearTimeout(a.timer); there = Date.now() + ms; end(a, status, JSON.stringify(what), { 'Content-Type': 'application/json' }); }
+  // One thing at a time goes to the page, with the time here. Its next question brings the answer to the last one
+  function answer(what, ms, status = 200) { const a = waits; waits = null; clearTimeout(a.timer); there = Date.now() + ms; end(a, status, JSON.stringify({ ...what, now: Date.now() }), { 'Content-Type': 'application/json' }); }
   function pump() {
     if (!waits) return;
     if (due && html) { due = false; loading = true; ticket = randomBytes(24).toString('hex'); return answer({ do: 'page', src: `/${ticket}/` }, LOAD_MS); }
-    const c = queue.shift(); if (c) answer({ do: 'run', ...c }, c.until - Date.now() + 1000);
+    const c = queue.shift(); if (c) { const ms = c.until - Date.now(); answer({ do: 'run', id: c.id, code: c.code, ms }, ms + 1000); }
   }
   function next(a, d) {
     if (typeof d?.tab !== 'string') return end(a, 400);

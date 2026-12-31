@@ -37,6 +37,13 @@ const CASES = [
   ['far back in a long transcript', { lines: [spoken(), human('b'), ...Array(1200).fill(filler)] }, 'free'], ['far back, still voice', { lines: [human('b'), spoken(), ...Array(1200).fill(filler)] }, 'ask'],
 ];
 for (const [name, opts, want] of CASES) test(name, () => assert.equal(box(opts).edit(), want));
+test('no mode lets a guarded turn near the folders of Talk It Done, not even to read: there lies what a yes is made of', () => {
+  const H = process.env.HOME;
+  for (const mode of ['act', 'supervised', 'conversation']) { const b = box({ lines: [spoken()], mode, sure: ['delete', 'push'] }), does = (tool_name, tool_input, cwd = '/work') => b.run('PreToolUse', { tool_name, tool_input, cwd }).out;
+    for (const [tool, input, cwd] of [['Bash', { command: 'cat ~/.config/talk-it-done/screen.json' }], ['Bash', { command: 'cd "$HOME/.config" && cat talk-it-done/screen.json' }], ['Bash', { command: `ls ${b.S}/voice` }, b.S], ['Read', { file_path: `${H}/.local/state/talk-it-done/screen/sessions.json` }], ['Read', { file_path: 'talk-it-done/screen.json' }, `${H}/.config`], ['Write', { file_path: `${H}/.config/x/../talk-it-done/screen.json`, content: 'x' }], ['Grep', { pattern: 'key', path: '~/.config/talk-it-done' }]]) { const r = does(tool, input, cwd); assert.equal(r?.permissionDecision, 'deny', `${mode} ${JSON.stringify(input)}`); assert.match(r.permissionDecisionReason, /its own folders/); } }
+  const act = box({ lines: [spoken()], mode: 'act' }), free = (tool_name, tool_input) => assert.equal(act.run('PreToolUse', { tool_name, tool_input, cwd: '/work' }).out, null, JSON.stringify(tool_input)); free('Bash', { command: 'cd ~/talk-it-done && npm test' }); free('Edit', { file_path: '/work/README.md', old_string: 'a', new_string: 'It stands in ~/.config/talk-it-done/screen.json' }); free('Bash', { command: 'cat ~/.config/other/a' });
+  assert.equal(box({ lines: [spoken(), human('b')] }).run('PreToolUse', { tool_name: 'Read', tool_input: { file_path: `${H}/.config/talk-it-done/screen.json` } }).out, null, 'typed in the terminal it is free');
+});
 test('once freed, a session stays free for that prompt', () => { const b = box({ lines: [spoken(), human('b')] }); assert.equal(b.edit(), 'free'); writeFileSync(b.transcript, ''); assert.equal(b.edit(), 'free'); });
 test('a missing transcript or a broken record keeps the guard on', () => {
   assert.equal(box({ lines: [] }).edit({ transcript_path: '/nope' }), 'ask');

@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { leadingName, match, spokenList, spokenNames } from './names.mjs';
 import { parse, steers, takenBack } from './intents.mjs';
 import { answer, keyword, needs, parts, toSpeech } from './speech.mjs';
-import { LONGEST, plain } from './typing.mjs';
+import { LONGEST, plain, question, readable, wants as wantsTo } from './typing.mjs';
 
 const REQUEST_MS = 10_000;            // a request older than this is refused
 const CONTROL_MS = 70_000;            // Home Assistant repeats its switches every 20 s; silent this long = off
@@ -52,7 +52,7 @@ const ready = status => status === 'idle' || status === 'shell';
 export function createDesk({ claude, config = {}, publish, show = () => {}, mood = () => {}, scene = () => 0, board = () => {}, turns: showTurns = () => {}, video = { state: () => 'gone', start: () => false, steer() {}, open: () => false }, media = { ready() {}, rest() {}, pause: async () => null }, typing = () => null, save = () => {}, saved = {}, now = Date.now, log = () => {}, wait = ms => new Promise(r => setTimeout(r, ms)) }) {
   const wake = config.wakeWords || ['computer', 'alexa', 'echo', 'amazon', 'ziggy'];
   let control = null, connected = false, offset = 0, lastControl = saved.lastControl || 0, selected = saved.selected || null, used = saved.used || 0, place = saved.place || null;
-  const started = now();
+  let started = now();
   const asked = new Map(Object.entries(saved.asked || {}));           // session -> the spoken prompt it is answering
   const follows = new Map(Object.entries(saved.follows || {}));       // session -> the Echo that last spoke to it
   const held = new Map(), opening = new Map(), asking = new Map(), ids = new Map(), waiters = new Map();
@@ -69,10 +69,12 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
 
   // The newest typed request of each session. Not among the turns: those are what is spoken. After a new start the ones that are at work are known again, without their words
   const typed = new Map([...asked].filter(([, a]) => a.typed).map(([id, a]) => [id, { n: a.typed, page: true, session: id, prompt: a.id, state: a.seen ? 'work' : 'heard', text: '', at: a.at, since: a.at }]));
-  const every = () => [...turns, ...typed.values()];
+  // One that waited then is lost. The page still has its words
+  for (const [id, n] of saved.waiting || []) typed.set(id, { n, page: true, session: id, state: 'failed', text: 'Talk It Done was started anew while this one waited, so it was not sent.', at: started, since: started, prior: typed.get(id) });
+  const every = () => [...turns, ...[...typed.values()].flatMap(t => t.prior ? [t.prior, t] : [t])];      // prior: the one before it, that was still at work
   let known4 = '', ownAt = 0;                                       // the typing() of the last look
 
-  const keep = () => save({ lastControl, selected, used, place, asked: Object.fromEntries(asked), follows: Object.fromEntries(follows) });
+  const keep = () => save({ lastControl, selected, used, place, asked: Object.fromEntries(asked), follows: Object.fromEntries(follows), waiting: [...typed].filter(([, t]) => t.state === 'wait').map(([id, t]) => [id, t.n]) });
   const names = list => spokenNames(list, config.aliases);
   const live = () => claude.sessions();
   const choose = id => { selected = id; used = now(); keep(); };
@@ -123,7 +125,7 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
     const first = Math.min(r.at + 1, piece), words = r.pieces.slice(first, piece + 1).join(' ');      // more than one: an Echo that takes only the whole
     r.at = piece; r.waits = false; if (r.turn) r.turn.waits = false;
     if (r.turn && r.turn.state !== 'no') { set(r.turn, 'speaking'); r.turn.ear = key; }
-    if (r.ask && piece === r.pieces.length - 1) show(null, r.ask.shown, asks(r.key, r.ask)); else show(r.you, words, undefined, seconds > 0 ? seconds : undefined, r.n);
+    if (r.ask && piece === r.pieces.length - 1) show(null, typing() ? whole(r.ask) : r.ask.shown, asks(r.key, r.ask)); else show(r.you, words, undefined, seconds > 0 ? seconds : undefined, r.n);
   }
   function note(you, desk) { recent = [{ at: now(), you, desk }, ...recent].slice(0, 10); }
 
@@ -142,10 +144,11 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
   }
   function set(t, state, text) {
     if (!t) return;
-    Object.assign(t, { state, since: now(), loose: 0 }); if (text !== undefined) t.text = cut(text, 1500);
+    const waited = [t.state, state].includes('wait'); Object.assign(t, { state, since: now(), loose: 0 }); if (text !== undefined) t.text = cut(text, 1500);
     const rests = o => !isOpen(o) && o.state !== 'speaking' && o !== t;
     while (turns.length > TURNS && turns.some(rests)) turns.splice(turns.findIndex(rests), 1);
-    if (t.page) queueMicrotask(drawBoard); else due();
+    if (!t.page) return due();
+    queueMicrotask(drawBoard); if (waited) keep();
   }
   const turnOf = prompt => prompt ? every().find(t => t.prompt === prompt) : undefined;
   const checkOf = t => [...checks.values()].find(c => c.turn === t && c.until > now());
@@ -160,7 +163,7 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
   // More than six are open: the ones in the middle of the line stay off the screen
   function drawTurns() {
     const list = [...turns]; while (list.length > TURNS) list.splice(Math.max(0, list.findLastIndex((t, i) => t.state === 'wait' && i < list.length - 1)), 1);
-    const body = list.map(t => ({ n: t.n, you: t.you, word: t.word, state: t.state, text: isOpen(t) && t.state !== 'ask' ? '' : t.waits ? WAITS : t.text, check: t.state === 'ask' && checkOf(t)?.n || null, at: t.at })), text = JSON.stringify(body);
+    const body = list.map(t => ({ n: t.n, you: t.you, word: t.word, state: t.state, text: isOpen(t) && t.state !== 'ask' ? '' : t.waits ? WAITS : t.state === 'ask' && checkOf(t) && typing() ? whole(checkOf(t)) : t.text, check: t.state === 'ask' && checkOf(t)?.n || null, at: t.at })), text = JSON.stringify(body);
     if (text === lastTurns && (!list.length || now() - turnsAt < 30_000)) return;
     lastTurns = text; turnsAt = now(); showTurns(body);
   }
@@ -169,7 +172,7 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
   // What nobody reports: an answer that was never spoken, a question that ran out, and what has stood there long enough
   function sweep() {
     const at4 = new Set([...asked.values()].map(a => a.id));
-    for (const t of typed.values()) {
+    for (const t of every().filter(t => t.page)) {
       if (t.state === 'ask' && !checkOf(t)) { set(t, 'done'); t.why = 'Its question waited for five minutes, so nothing was done. Type yes, and it stands here again.'; }
       else if (['heard', 'work'].includes(t.state) && t.prompt && !at4.has(t.prompt)) { t.loose ||= now(); if (now() - t.loose > BEGIN_MS) set(t, 'failed', 'It stopped without an answer.'); }
     }
@@ -245,7 +248,11 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
     if (ids.has(n)) return log('typed request refused: repeated');
     if (!typing()?.on) return log('typed request refused: typing is off');
     ids.set(n, now());
-    const origin = { key: PAGE + id }, turn = { n, page: true, session: id, state: 'heard', text: '', at: now(), since: now() }, not = (why, to = 'failed') => { typed.set(id, turn); set(turn, to, why); };
+    const origin = { key: PAGE + id }, turn = { n, page: true, session: id, state: 'heard', text: '', at: now(), since: now() };
+    const take = () => { const was = typed.get(id); if (was && was !== turn && isOpen(was)) { turn.prior = was; was.prior = null; } typed.set(id, turn); };
+    // One that waits keeps its line on the page: what became of this one is told beside it
+    const not = (why, to = 'failed') => { const was = typed.get(id); if (was !== turn && was?.state === 'wait') { was.no = { n, text: why }; return queueMicrotask(drawBoard); } take(); set(turn, to, why); };
+    looked = now();
     if (!(age >= 0 && age < REQUEST_MS) || now() - age < started) { log('typed request refused: expired'); return not('That request was too old, so nothing was sent.'); }
     text = plain(text); if (!text || text.length > LONGEST) return not(`A request has 1 to ${LONGEST} characters. Nothing was sent.`);
     queue = queue.then(async () => {
@@ -254,9 +261,10 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
       if (!fresh || !s) return not(fresh ? 'That session has ended, so nothing was sent.' : 'I found no Claude Code sessions folder on the PC, so nothing was sent.');
       // A typed yes allows nothing: only the button under the question does. One whose time ran out comes back for it
       const bare = text.replace(/[\s.!?]+$/, '');
-      if (YES.test(bare) && !(checks.get(origin.key)?.until > now())) { const { ask } = await read(s); if (ask) asks(origin.key, { ...ask, turn }); }
+      if (YES.test(bare) && !(checks.get(origin.key)?.until > now())) { const { ask } = await read(s, true); if (ask) asks(origin.key, { ...ask, turn }); }
       if (checks.get(origin.key)?.until > now() && (YES.test(bare) || NO.test(bare))) { const c = checks.get(origin.key); c.turn = turn; not('', 'ask'); turn.why = 'Click Yes or No for that. A typed one does not count.'; return; }
-      typed.set(id, turn); choose(id);
+      if (typed.get(id)?.state === 'wait') return not('One request waits for this session already, so this one was not sent.');
+      take();                                                         // whom the user speaks to stays as it is
       const r = await deliver(s, text, { origin, request: null, you: text, turn });
       if (turn.state === 'heard') set(turn, 'heard', r.speech);         // it has not said yet that it has it
     }).catch(err => { log(`typed request failed: ${err.message}`); not('Something went wrong on the PC. Look at the session before you send it again.'); }).then(() => { state(); drawBoard(); });
@@ -470,15 +478,24 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
   }
 
   // ---- What can be done with a session, by voice or with a finger ----
-  function agree(key, s, ctx) {
-    const { sure, turn } = checks.get(key);
+  async function agree(key, s, ctx) {
+    const c = checks.get(key), { sure, turn } = c;
     if (!s) { checks.delete(key); const speech = 'That session has ended, so nothing was done.'; set(turn, 'failed', speech); return say(speech); }
+    // Somebody may have gone on in its terminal, and the end of that turn is not here yet. Then "what you just asked me" would be another question
+    const last = await claude.lastAnswer(s), is = question(last);
+    if (checks.get(key) !== c) return say('That question is no longer open, so nothing was done.');
+    if (last && is !== c.page && (is || !c.early)) { checks.delete(key); set(turn, 'done'); return say('It has gone on since it asked that, so your yes was not sent.'); }
     if (!onPage({ key })) scene('go');
     return deliver(s, 'Yes, go ahead with exactly what you just asked me.', { ...ctx, turn }, sure);
   }
   const closed = session => [...checks].filter(([key, c]) => c.session === session && checks.delete(key)).length;      // its question, on every Echo that was asked
   const refuse = session => { const asked2 = every().filter(t => checkOf(t)?.session === session); closed(session); for (const t of asked2) set(t, 'no'); scene('phew'); };
-  const drop = id => { for (const h of held.get(id) || []) set(h.turn, 'no'); held.delete(id); };      // the user does not want them any more
+  // The user does not want them any more. n: only that one, which was typed on the page. -> how many
+  function drop(id, n) {
+    const line = held.get(id) || [], gone = line.filter(h => !n || onPage(h.origin) && h.turn.n === n), left = line.filter(h => !gone.includes(h));
+    if (left.length) held.set(id, left); else held.delete(id);
+    for (const h of gone) set(h.turn, 'no'); return gone.length;
+  }
   function halt(s) {
     const name = names(live().sessions).get(s.id);
     if (!claude.guarded(s)) return say(`I can only give you the status of ${name}.`);
@@ -494,14 +511,19 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
     });
   }
   // All it said last, and the question that still waits for the user's yes
-  async function read(s) {
-    const name = cap(names(live().sessions).get(s.id)), last = await claude.lastAnswer(s), a = await answer(last, wake);
-    const sure = enabled() && control.mode === 'act' && !asked.has(s.id) && ready(claude.status(s)) ? needs(last) : [];
-    if (!a.full) return { speech: '' };
-    return { speech: `${s.reg?.status === 'busy' ? `${name} is still working. So far: ` : ''}${sure.length ? a.body : a.full}`, ...(sure.length ? { turn: turns.findLast(t => t.session === s.id && t.asks), ask: { session: s.id, sure, text: a.ask, shown: a.ask } } : {}) };
+  async function read(s, page = false) {
+    const name = cap(names(live().sessions).get(s.id)), last = await claude.lastAnswer(s), a = await answer(last, wake), q = question(last);
+    const sure = enabled() && control.mode === 'act' && !asked.has(s.id) && ready(claude.status(s)) ? allows(a, last, page) : [];
+    if (!a.full && !sure.length) return { speech: '' };
+    return { speech: `${s.reg?.status === 'busy' ? `${name} is still working. So far: ` : ''}${sure.length ? a.body : a.full}`, ...(sure.length ? { turn: turns.findLast(t => t.session === s.id && t.asks), ask: { session: s.id, sure, text: a.ask, shown: a.ask, page: q } } : {}) };
   }
   // A question that waits for the user's yes. The hook must follow the session, or a later turn there could not end it. Its id goes to the Show, so that a tap can only answer the one the user had in front of the user
-  function asks(key, { session, sure, text, turn }) { claude.follow(session); const n = randomBytes(4).toString('hex'); checks.set(key, { n, session, sure, turn, ask: text, until: now() + CHECK_MS }); if (turn) set(turn, 'ask'); return n; }
+  // text: as it is spoken. page: as the session wrote it, for the eye. early: another answer came after it before that turn was over
+  function asks(key, { session, sure, text, page, early, turn }) { claude.follow(session); const n = randomBytes(4).toString('hex'); checks.set(key, { n, session, sure, turn, ask: text, page, early, until: now() + CHECK_MS }); if (turn) set(turn, 'ask'); return n; }
+
+  // What a yes to the end of this answer allows, only when there is a question that the user can hear, or read on the page
+  const allows = (a, text, page) => page ? question(text) ? needs(text) : [] : a.sure;
+  const whole = ({ sure, page }) => `${wantsTo(sure)}\n${page}`;           // all of it, for a page in the browser
 
   function describe(s, name) {
     const st = s.reg?.status, last = parts(toSpeech(s.doing || '', wake), 160)[0];
@@ -560,7 +582,7 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
     switch (what) {
       case 'choose': choose(id); return say(`What you say next goes to ${name}.`);
       case 'stop': return halt(s);
-      case 'drop': { const n = held.get(id)?.length; drop(id); return say(`Dropped your ${n > 1 ? `${n} requests` : 'request'} to ${name}.`); }
+      case 'drop': { const count = drop(id, typeof n === 'string' ? n : ''); return say(count ? `Dropped your ${count > 1 ? `${count} requests` : 'request'} to ${name}.` : 'That one waits no more, so nothing was dropped.'); }
       case 'tell': {
         if (tells(id)) { follows.delete(id); claude.unfollow(id); } else { follows.set(id, origin); claude.follow(id); }
         keep(); return say(tells(id) ? `I'll tell you when ${name} is done or needs you.${speaks('finished') ? '' : ' Announcements are off now, so you will not hear it.'}` : `I'll keep quiet about ${name}.`);
@@ -584,44 +606,49 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
     for (const o of turns) if (o !== t && isOpen(o)) o.crowd = t.crowd = true;
     choose(s.id); return deliver(s, text, { ...ctx, turn: t });
   }
+  // Who hears what a session does by itself. One request typed there does not take it from the user who hears of every session
+  const listener = id => { const o = follows.get(id); return onPage(o) && control?.everySession ? null : o; };
   const tells = id => follows.has(id) && !onPage(follows.get(id));      // an answer to the page is not told aloud
   // yes: only where the whole question fits beside the button. A longer one is read out, and then stands there in full
+  const fits = c => { const t = typing() ? whole(c) : c.ask; return t.length + 40 * (t.split('\n').length - 1) <= 220; };
   const waitsFor = id => [checks.get(PAGE + id), ...checks.values()].find(c => c?.session === id && c.until > now());
   function can(s) {
     if (!claude.guarded(s)) return ['read'];
     const st = s.reg?.status, free = ready(st) && !asked.has(s.id) && !held.has(s.id);
     return ['choose', 'read', ...(free ? Object.keys(TAPS) : []), 'stop', 'drop', 'tell', 'yes', 'no'].filter(a => ({ choose: selected !== s.id, stop: st === 'busy', drop: held.has(s.id),
-      tell: !control?.everySession && !asked.has(s.id) && !held.has(s.id) && !waitsFor(s.id), yes: waitsFor(s.id)?.ask.length <= 220, no: !!waitsFor(s.id) })[a] ?? true);      // the hook must follow a session that answers the user
+      tell: !control?.everySession && !asked.has(s.id) && !held.has(s.id) && !waitsFor(s.id), yes: !!waitsFor(s.id) && fits(waitsFor(s.id)), no: !!waitsFor(s.id) })[a] ?? true);      // the hook must follow a session that answers the user
   }
   const cut = (t, most) => t.length > most ? `${t.slice(0, most - 1).trimEnd()}\u2026` : t;
   const onBoard = name => cap(name).replace(/ from (\w{3})\w* (\d+)\b/, ', $2 $1');           // "Nightly build, 29 Dec": the day must be readable
   // For the page that is typed on: why this session takes nothing now, or '', and what became of the last typed request, without its words
   const untaken = s => !claude.guarded(s) ? 'Only its state is shown, because its guard has not checked in. Type something in its terminal once, or restart it.' : s.reg?.status === 'waiting' ? 'It waits for you in its terminal. Until you answer there it takes nothing.' : '';
-  const news = t => t ? { n: t.n, state: t.state, text: ['ask', 'done'].includes(t.state) ? t.why || '' : t.text } : null;
+  const news = t => t ? { n: t.n, state: t.state, text: ['ask', 'done'].includes(t.state) ? t.why || '' : t.text, no: t.no, before: t.prior?.state === 'failed' ? t.prior.text : undefined } : null;
   function drawBoard() {
-    const ty = typing(), { sessions } = live(), all = names(sessions), looks = now() - looked < LOOKS_MS, on = current(sessions)?.id;
+    const ty = typing(), { sessions } = live(), all = names(sessions), looks = now() - looked < LOOKS_MS, clean = t => ty ? plain(t) : toSpeech(t, wake), on = current(sessions)?.id;
     const body = { voice: enabled() && !ty?.own, ...(ty ? { typing: { on: !!ty.on && enabled(), mode: control?.mode || 'conversation', own: !!ty.own } } : {}), note: flash, sessions: sessions.map(s => {
       const st = s.reg?.status, c = waitsFor(s.id);
       return { id: s.id, name: onBoard(all.get(s.id)), state: { waiting: 'waiting', busy: 'working', shell: 'background' }[st] || (s.state === 'finished' ? 'finished' : 'idle'),
         doing: st === 'busy' ? DOING[s.tool] || '' : st === 'waiting' ? s.reg.waitingFor === 'permission prompt' ? 'wants permission' : 'has a question' : '', since: Math.round(s.since * 1000) || null,
-        asked: cut(toSpeech(s.doing || '', wake), 300), said: looks && told.get(s.id)?.text || '', model: String(s.model || ''), effort: String(s.effort || ''), used: s.ctxMax ? Math.round(s.ctx / s.ctxMax * 100) : null,
-        repo: String(s.repo || ''), branch: String(s.branch || ''), account: String(s.account || ''), chosen: s.id === on, yours: asked.has(s.id), held: cut(toSpeech((held.get(s.id) || []).map(h => h.text.replace(/[^.!?]$/, '$&.')).join(' '), wake), 200),
-        tell: !!control?.everySession || tells(s.id), ask: c ? { n: c.n, text: c.ask, ...(ty && checks.get(PAGE + s.id) === c ? { page: true } : {}) } : null, can: can(s), ...(ty ? { no: untaken(s), typed: news(typed.get(s.id)) } : {}) };
+        asked: cut(clean(s.doing || ''), 300), said: looks && told.get(s.id)?.text || '', model: String(s.model || ''), effort: String(s.effort || ''), used: s.ctxMax ? Math.round(s.ctx / s.ctxMax * 100) : null,
+        repo: String(s.repo || ''), branch: String(s.branch || ''), account: String(s.account || ''), chosen: s.id === on, yours: asked.has(s.id), held: cut(clean((held.get(s.id) || []).map(h => h.text.replace(/[^.!?]$/, '$&.')).join(' ')), 200),
+        tell: !!control?.everySession || tells(s.id), ask: c ? { n: c.n, text: ty ? whole(c) : c.ask, ...(ty && checks.get(PAGE + s.id) === c ? { page: true } : {}) } : null, can: can(s), ...(ty ? { no: untaken(s), typed: news(typed.get(s.id)) } : {}) };
     }), closed: ended && looks && now() - endedAt < LOOKS_MS ? ended.past.filter(p => !all.has(p.id)).map(p => ({ id: p.id, name: onBoard(ended.names.get(p.id)), at: Math.round(p.at) || null, repo: p.repo })) : null };
     const text = JSON.stringify(body);
     if (text === lastBoard && now() - boardAt < 30_000) return;
     lastBoard = text; boardAt = now(); board(body);
   }
-  // What each session said last, while the user looks: it is read from the transcript and cleaned like everything spoken
+  // What each session said last, while the user looks: it is read from the transcript and cleaned like everything spoken. On a page in the browser it is there to be read, with its names and paths
+  const toRead = async text => typing() ? cut(readable(text), LONGEST) : cut((await answer(text, wake)).full, 1500);
   async function readUp() {
     if (telling || now() - looked > LOOKS_MS) return;
     telling = true;
     for (const s of live().sessions) {
-      const was = told.get(s.id), mark = `${s.since} ${s.reg?.status}`;
+      const was = told.get(s.id), mark = `${s.since} ${s.reg?.status}`; if (now() < was?.until) continue;
       if (was?.mark === mark && (s.reg?.status !== 'busy' || now() - was.at < 15_000)) continue;
       try {
-        const last = await claude.lastAnswer(s), same = was?.last === last;
-        told.set(s.id, { mark, at: now(), last, text: same ? was.text : last ? cut((await answer(last, wake)).full, 1500) : '' });
+        const last = await claude.lastAnswer(s), same = was?.last === last, text = same ? was.text : last ? await toRead(last) : '';
+        if (told.get(s.id) !== was) continue;                         // its answer came meanwhile
+        told.set(s.id, { mark, at: now(), last, text });
         if (!same) drawBoard();
       } catch (err) { told.set(s.id, { ...was, mark, at: now() }); log(`an answer could not be read: ${err.code || err.name}`); }
     }
@@ -717,7 +744,12 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
     const turn = turnOf(e.id)?.state === 'no' ? undefined : turnOf(e.id);      // stopped by the user: nothing more to say about it
     if (!mine && !follows.has(e.session) && !control?.everySession) return;
     if (now() - e.at > STALE_EVENT_MS) { if (turn) set(turn, e.type === 'error' ? 'failed' : 'done', e.type === 'error' ? '' : (await answer(e.text, wake)).full); return; }                        // too long ago to be news
-    const to = { request: mine?.request || null, origin: mine?.origin || follows.get(e.session) || null };
+    // The answer to a typed one goes on the board together with the word that it is there. The transcript may not have it yet
+    if (turn?.page && e.type === 'stop') {
+      const own = [again(first, e.text) ? '' : first, e.text].filter(t => t.trim()).join('\n\n');
+      if (own) { looked = now(); told.set(e.session, { at: now(), until: now() + 5000, last: e.text.trim(), text: await toRead(own) }); } else turn.why = 'It finished without a written answer.';
+    }
+    const to = { request: mine?.request || null, origin: mine?.origin || (turn?.page ? follows.get(e.session) : listener(e.session)) || null };
     if (e.type === 'error') {
       const speech = `${name} hit an error${/rate|limit|overload/i.test(e.error) ? ', a usage limit,' : ''} and stopped.`; set(turn, 'failed', speech);
       if (enabled() && !onPage(to.origin)) { await wait(scene('or')); } announce('error', { ...to, speech: about(turn) + speech });
@@ -728,7 +760,8 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
       const body = again(b.full, a.full) ? a.body : `${b.body} ${a.body}`.trim(), ask = a.ask || b.ask, full = `${body} ${ask}`.trim();
       // Its yes has to come from the Echo that asked, after the wake word. That word is never said here: the Echo would hear it
       // A turn that the user did not ask for by voice can end with one too: a job that finished later, a message from another session. The user hears it, so the user's yes counts
-      const sure = control?.mode === 'act' && (mine || follows.has(e.session) && !asked.has(e.session)) ? needs(`${e.text}\n${first}`) : [], kind = sure.length && !speaks('finished') ? 'waiting' : 'finished';
+      const early = !a.sure.length && !question(e.text), from = early ? [b, first] : [a, e.text];      // the question, and what the yes to it allows, from the same answer
+      const sure = control?.mode === 'act' && (mine || to.origin && !asked.has(e.session)) ? allows(...from, onPage(to.origin)) : [], kind = sure.length && !speaks('finished') ? 'waiting' : 'finished';
       const back = parts(full, PIECE).at(-1)?.includes('?');      // it ends with a question to the user
       if (back) questions.set(e.session, now());
       // A piece of work is done: she cheers first, and then says what came of it
@@ -740,7 +773,7 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
       const said = sure.length ? e.id ? body : parts(body, 350)[0] || '' : e.id ? full : a.short;
       // The usual session answers without its name. Whatever else has an answer says who it is
       const which = about(turn), spoken = announce(kind, { ...to, turn, speech: mine ? `${which || (usualOne(live().sessions)?.id === e.session ? '' : `${name}. `)}${said || (sure.length ? '' : 'It finished without a written answer.')}`.trim() : `${which || `${name} finished. `}${said}`.trim(),
-        ...(sure.length ? { ask: { session: e.session, sure, text: ask, shown: `${name}. ${ask}` } } : {}) });
+        ...(sure.length ? { ask: { session: e.session, sure, text: ask, shown: `${name}. ${ask}`, page: question(from[1]), early } } : {}) });
       if (turn && !spoken) set(turn, 'done');
     }
     state();
@@ -748,7 +781,7 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
 
   const fail = (t, speech) => { const which = about(t); set(t, 'failed', speech); return which + speech; };
   async function tick() {
-    own();
+    own(); if (now() < started) started = 0;      // the clock of the PC was set back: nothing that comes now is from before
     // With Home Assistant out of reach the hook's events stay on disk, so an answer that is ready is not lost
     if (heard()) for (const e of claude.events()) onEvent(e).catch(err => log(`event failed: ${err.message}`));
     const { fresh, sessions } = live();
@@ -759,7 +792,7 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
         if (st === 'waiting' && before.has(s.id) && before.get(s.id) !== 'waiting' && (follows.has(s.id) || control?.everySession)) {
           const want = s.reg.waitingFor === 'permission prompt' ? ` It wants to ${WANTS[wants.get(s.id)] || 'do something that needs your approval'}.` : ' It has a question.';
           wants.delete(s.id); scene('knock');
-          announce('waiting', { request: a?.request || null, origin: a?.origin || follows.get(s.id) || null, speech: `${cap(all.get(s.id))} is waiting for you at the PC.${want}` });
+          announce('waiting', { request: a?.request || null, origin: a?.origin || listener(s.id) || null, speech: `${cap(all.get(s.id))} is waiting for you at the PC.${want}` });
           if (a) { a.request = null; keep(); }                        // whoever was waiting for the answer has been told
         }
         if (known && !before.has(s.id)) scene('hello');

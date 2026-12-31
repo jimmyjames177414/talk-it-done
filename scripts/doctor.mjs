@@ -81,7 +81,7 @@ function serviceChecks(url, page) {
   if (!st.broker) return [running, fail('the service is not logged in to the broker', `Check the talkitdone login (${script('doctor')} --copy-password) and the broker's access list. ${JOURNAL}`), wait('Home Assistant: the broker login comes first')];
   const before = readJSON(join(STATE, 'state.json'))?.lastControl;      // has it ever been heard? Then its silence is a fault
   return [running, pass('logged in to the broker'), st.homeAssistant ? pass(`Home Assistant is connected: voice is ${st.voice ? 'on' : 'off'}, ${st.mode} mode`)
-    : (before ? fail : wait)(`no word from Home Assistant${before ? ` since ${new Date(before).toLocaleString('sv')}` : ' yet'}`, `Is the Talk It Done integration there, with this PC's secret? ${script('doctor')} --copy-secret`)];
+    : (before ? fail : wait)(`no word from Home Assistant${before ? ` since ${new Date(before).toLocaleString('sv')}` : ' yet'}`, `Is the Talk It Done integration there, with this PC's secret? ${script('doctor')} --copy-secret`), ...(page ? [pass(`typing on the page in the browser is ${typingOf(page, true) ? 'on, in the mode of Home Assistant' : `off: ${script('screen')} --typing on`}`)] : [])];
 }
 
 const homeChecks = () => [...HA_UNITS, ...SPEECH_UNITS, SCREEN_UNIT].filter(u => existsSync(unitFile(u))).map(u => systemctl('is-active', u).ok ? pass(`${u} is running`) : fail(`${u} is not running`, `systemctl --user restart ${u}, and journalctl --user -u ${u} -n 30 says why`));

@@ -2,12 +2,14 @@
    o.frame() is the window of the page, o.say(request) brings one to the PC and tells '' or why not, o.room() makes room when the field comes or goes.
    It lies outside the page: when the program starts anew the page is loaded again, and what stands in the field stays. All that comes from the PC is put in as text only */
 function typingPanel(box,o){
-const HIGH=236,MOST=4000,WAIT=15000,LOST='No word came back whether it was taken. Look at the session before you send it again.',MODE={conversation:'Conversation only. The session may read and answer, and change nothing.',supervised:'Supervised. The session may read. For everything else it asks in its terminal.',act:'Acts without a yes. Deleting, publishing and writing to a person wait for your Yes.'};
+const HIGH=236,MOST=4000,WAIT=15000,LOST='No word came back whether it was taken. Look at the session before you send it again.',MODE={conversation:'Conversation only. The session may read and answer, and change nothing.',supervised:'Supervised. The session may read. For everything else it asks in its terminal.',act:'Acts without a yes. The usual ways to delete, publish or write to a person wait for your Yes.'};
 const make=(k,c,t)=>{const e=document.createElement(k);if(c)e.className=c;if(t)e.textContent=t;return e},put=(e,t)=>{if(e.textContent!==t)e.textContent=t},now=()=>performance.now();
 const st=make('div','st'),yn=make('div','yn'),yes=make('button','yes','Yes'),no=make('button','','No'),drop=make('button','','Drop it'),field=make('textarea'),go=make('button','go','Send'),md=make('div','md');
 st.setAttribute('role','status');st.tabIndex=-1;for(const b of [yes,no,drop,go])b.type='button';field.maxLength=MOST;field.spellcheck=true;field.autocomplete='off';yn.append(yes,no,drop);box.append(st,yn,field,go,md);
 // who: the session the field is for. again: the one to open once more in a page that was just loaded. sent: the last request to each session, until its end is known
-let who='',board=null,news=false,again='',againT=0,act=-1e9,ask='',askT=0,read=false,pressed=0;const drafts=new Map(),sent=new Map();
+let who='',board=null,news=false,again='',againT=0,act=-1e9,ask='',askT=0,read=false,pressed=0;const drafts=new Map(),sent=new Map(),notes=new Map();
+// A word about the last click, or about one that was not taken beside one that waits. It goes with the next click, and when the state of things there has changed
+const stand=s=>s?[s.typed&&s.typed.n,s.typed&&s.typed.state,s.ask&&s.ask.n].join():'',note=(id,text)=>notes.set(id,{text,at:stand(find(id))});
 const find=id=>board&&board.sessions.find(s=>s.id===id),wants=()=>board&&board.typing;
 function look(){let w=o.frame(),id='';try{id=w.oneOpen?w.oneOpen():''}catch{w=null}
  if(again){if(id||!w||!w.oneOpen)again='';else if(news&&find(again)){try{id=w.oneOpen(again)}catch{}if(id)again=''}else if(now()-againT>90000||news)again='';if(!id&&again)id=again}
@@ -21,34 +23,38 @@ function look(){let w=o.frame(),id='';try{id=w.oneOpen?w.oneOpen():''}catch{w=nu
 function busy(){const s=find(who),t=s&&s.typed;return !!t&&['heard','work','wait','ask'].includes(t.state)||!!sent.get(who)?.going}
 // What became of the last request
 function follow(s){const p=sent.get(who),t=s&&s.typed;if(!p)return;
+ // Another one waits, so this one was not taken: its words are still in the field
+ if(t&&t.no&&t.no.n===p.n){if(p.prev)sent.set(who,p.prev);else sent.delete(who);return note(who,t.no.text)}
  if(t&&t.n===p.n){if(!p.taken){p.going=false;p.no='';if(t.state!=='failed'&&!(t.state==='ask'&&t.text)){p.taken=true;if(field.value===p.text)field.value=''}}
-  if(t.state!==p.last){act=now();p.last=t.state;if(t.state==='failed'&&p.taken&&!field.value)field.value=p.text}p.seen=now()}
+  if(t.state!==p.last){act=now();p.last=t.state;if(t.state==='failed'&&p.taken){if(!field.value)field.value=p.text;else if(field.value!==p.text)p.left=true}}p.seen=now()}
  else if(p.going&&now()-p.at>WAIT){p.going=false;p.no=LOST}
  else if(p.taken&&!t&&['heard','work','wait'].includes(p.last)&&now()-p.seen>WAIT){p.no='Talk It Done was started anew, and what became of your request is not known. Look at the session.';if(p.last==='wait'&&!field.value)field.value=p.text;p.last=''}}
-function draw(){const s=find(who),y=wants(),p=sent.get(who);follow(s);const t=s&&s.typed,name=s?String(s.name||'this session'):'';let text='',bad=true,q=null;
+function draw(){const s=find(who),y=wants();follow(s);const p=sent.get(who),t=s&&s.typed,name=s?String(s.name||'this session'):'';let text='',bad=true,q=null;const said=notes.get(who);if(said&&said.at!==stand(s))notes.delete(who);const word=(notes.get(who)||{}).text||'',waits=!!t&&t.state==='wait',its=x=>x&&x.text?'\nIts words: '+x.text:'';
  if(!s)text=news||!again?'This session has ended. What you typed still stands here.':'';
  else if(!y.on)text=y.own?'Typing is switched off.':'Voice is off in Home Assistant, so nothing can be sent.';
  else if(s.ask&&s.ask.page)q=s.ask;
+ else if(word)text=word;
  else if(p&&p.no)text=p.no;
- else if(t&&t.state==='failed')text=t.text||'That did not work.';
+ else if(t&&t.state==='failed')text=(t.text||'That did not work.')+(p&&p.n===t.n&&p.left?its(p):'');
  else if(s.no)text=s.no;
- else{bad=false;text=p&&p.going?'Sending...':!t?'Enter sends. Shift and Enter make a new line.':t.state==='heard'?t.text||'Sent.':t.state==='work'?'Sent. The session works on it.':t.state==='wait'?'The session is busy. Your request goes in when it is free.':t.state==='no'?'Okay, that was not done.':t.text||'Answered. It stands above.'}
- if(q){const more=p&&p.no||t&&t.text;text='It asks: '+q.text+(more?'\n'+more:'');if(ask!==q.n){ask=q.n;askT=now();read=false;pressed=0;st.scrollTop=0}}else ask='';
+ else{bad=false;text=p&&p.going?'Sending...':!t?'Enter sends. Shift and Enter make a new line.':t.state==='heard'?t.text||'Sent.':t.state==='work'?'Sent. The session works on it.':waits?'The session is busy. Your request goes in when it is free.'+(field.value.trim()?' Only one can wait, so what stands below stays there until then.':''):t.state==='no'?'Okay, that was not done.':t.text||(s.said?'Answered. It stands above.':'Answered.')}
+ if(s&&t&&t.before)text+='\nThe request before it: '+t.before+(p&&p.n===t.n?its(p.prev):'');
+ if(q){const more=word||t&&t.text;text=q.text+(more?'\n'+more:'');if(ask!==q.n){ask=q.n;askT=now();read=false;pressed=0;st.scrollTop=0}else if(pressed&&now()-pressed>9000){pressed=0;note(who,LOST)}}else ask='';
  st.className='st'+(q?' ask':bad&&text?' bad':'');put(st,text);
  // A Yes only once the whole question was to be seen, and not for a click that was meant for what stood there before
  if(q&&st.scrollHeight-st.scrollTop-st.clientHeight<4)read=true;yes.hidden=no.hidden=!q;yes.disabled=!read||now()-askT<700||now()-pressed<4000&&pressed>0;no.disabled=now()-askT<700||now()-pressed<4000&&pressed>0;yes.title=read?'':'Read the question to its end first';
  drop.hidden=!!q||!(t&&t.state==='wait');
- const can=!!s&&y.on&&!s.no;field.readOnly=!!(p&&p.going);go.disabled=!can||!!(p&&p.going)||!field.value.trim();
+ const can=!!s&&y.on&&!s.no&&!waits;field.readOnly=!!(p&&p.going);go.disabled=!can||!!(p&&p.going)||!field.value.trim();
  const ph='Type to '+name;if(field.placeholder!==ph){field.placeholder=ph;field.setAttribute('aria-label',ph)}
  put(md,'Mode: '+(MODE[y.mode]||MODE.conversation)+(y.own?' Change it in a terminal: scripts/screen --mode '+(y.mode==='supervised'?'conversation':'supervised'):' Change it in Home Assistant.'))}
-function send(){const text=field.value,id=who;draw();if(go.disabled)return;const p={n:crypto.randomUUID(),text,at:now(),going:true,taken:false,no:'',last:'',seen:now()};sent.set(id,p);act=now();draw();
- o.say({do:'type',id,n:p.n,text,at:Date.now()}).then(no=>{if(no&&!p.taken){p.going=false;p.no=no}},()=>{if(!p.taken){p.going=false;p.no='The program on this PC does not answer. '+LOST}}).then(()=>{if(who===id)draw()})}
-const tell=(what,more)=>{const id=who;pressed=now();draw();field.focus({preventScroll:true});o.say({do:what,id,at:Date.now(),...more}).then(no=>{if(no){pressed=0;sent.set(id,{...sent.get(id),no})}},()=>{pressed=0})};
-go.onclick=send;field.oninput=()=>{act=now();const p=sent.get(who);if(p&&!p.going)p.no='';draw()};
+function send(){const text=field.value,id=who;draw();if(go.disabled)return;const p={n:crypto.randomUUID(),text,at:now(),going:true,taken:false,no:'',last:'',seen:now(),prev:sent.get(id)};if(p.prev)p.prev.prev=null;notes.delete(id);sent.set(id,p);act=now();draw();
+ o.say({do:'type',id,n:p.n,text}).then(no=>{if(no&&!p.taken){p.going=false;p.no=no}},()=>{if(!p.taken){p.going=false;p.no='The program on this PC does not answer. '+LOST}}).then(()=>{if(who===id)draw()})}
+const tell=(what,n)=>{const id=who,at=stand(find(id)),not=no=>{if(no&&stand(find(id))===at){pressed=0;note(id,no);if(who===id)draw()}};pressed=now();notes.delete(id);draw();field.focus({preventScroll:true});o.say({do:what,id,n}).then(not,()=>not(LOST))};
+go.onclick=send;field.oninput=()=>{act=now();const p=sent.get(who);if(p&&!p.going)p.no='';notes.delete(who);draw()};
 // While a word is being put together, as in Japanese, Enter belongs to that word
 field.onkeydown=e=>{if(e.key!=='Enter'||e.shiftKey||e.isComposing||e.keyCode===229)return;e.preventDefault();if(!e.repeat)send()};
 // Only a real click or key counts, none that a script makes
-yes.onclick=e=>{if(e.isTrusted&&ask&&!yes.disabled)tell('yes',{n:ask})};no.onclick=e=>{if(e.isTrusted&&ask&&!no.disabled)tell('no',{n:ask})};drop.onclick=()=>tell('drop');st.onscroll=()=>{if(who)draw()};
+yes.onclick=e=>{if(e.isTrusted&&ask&&!yes.disabled)tell('yes',ask)};no.onclick=e=>{if(e.isTrusted&&ask&&!no.disabled)tell('no',ask)};drop.onclick=()=>{const s=find(who);if(s&&s.typed)tell('drop',s.typed.n)};st.onscroll=()=>{if(who)draw()};
 setInterval(look,200);
 return{high:HIGH,board(b){if(!b||!Array.isArray(b.sessions))return;board=b;news=true;look()},
  // A new page is in the frame. What the PC tells it about the sessions is read here too
