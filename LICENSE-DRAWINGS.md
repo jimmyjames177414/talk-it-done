@@ -5,7 +5,7 @@
 - the drawings of Just Rachel: `service/src/show/rachel/`
 - her highland cows and the piece of fence in front of them: `service/src/show/cow/`
 - the drawings of Line Rachel and the family, and the little stories they play: the figures in `service/src/show/line.html` (she, and `p1` to `p5`), its `story(...)` parts, and her small picture (`LINE`) in `service/src/show/machine.js`
-- the pictures and films of them: `docs/pictures/`, `examples/films/`, and the films of Just Rachel, wherever you got them
+- the pictures and films of them: `docs/pictures/`, `docs/video/`, `examples/films/`, and the films of Just Rachel, wherever you got them
 
 Copyright (c) 2026 Jim Miller. All rights reserved, shown as an example; swap in your own.
 

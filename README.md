@@ -6,6 +6,12 @@
 
 You start a task at the desk and walk away. From the kitchen you ask how it is going, hand out the next task, and hear when it is done. What cannot be undone waits for your yes.
 
+**Meet Rachel, in a minute.** The requests in it are examples, and the voices are computer-made.
+
+https://github.com/user-attachments/assets/7303edd1-0f38-4537-abde-64b122516ae3
+
+The same video as a file: [docs/video/meet-rachel.mp4](docs/video/meet-rachel.mp4)
+
 [What it does](#what-it-does) · [How it works](#how-it-works) · [Set it up](#set-it-up) · [Which Echo Show](#which-echo-show-can-you-use) · [What you can say](#what-you-can-say) · [Make it yours](#make-it-yours) · [Safety](#safety) · [Limits](#limits) · [About the author](#about-the-author)
 
 ## What it does
