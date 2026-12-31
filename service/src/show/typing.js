@@ -36,6 +36,8 @@ function follow(s){const p=sent.get(who),t=s&&s.typed;if(!p)return;
   if(t.state!==p.last){act=now();p.last=t.state;if(t.state==='failed'&&p.taken){if(!field.value)field.value=p.text;else if(field.value!==p.text)p.left=true}}p.seen=now()}
  else if(p.going&&now()-p.at>WAIT){p.going=false;p.no=LOST;back(who,p)}
  else if(p.taken&&!t&&['heard','work','wait'].includes(p.last)&&now()-p.seen>WAIT){p.no='Talk It Done was started anew, and what became of your request is not known. Look at the session.';if(p.last==='wait'&&!field.value)field.value=p.text;p.last=''}}
+// Those to sessions that are not open arrive too, or a later one would find them on their way for ever
+function others(){for(const[id,p]of sent){const t=id!==who&&p.going&&((wants()||{}).turns||[]).find(t=>t.n===p.n);if(!t)continue;p.going=false;if(['failed','ask'].includes(t.state))continue;p.taken=true;p.last=t.state;p.seen=now();if(drafts.get(id)===p.text)drafts.set(id,'')}}
 function draw(){const s=find(who),y=wants();follow(s);const p=sent.get(who),t=s&&s.typed,name=s?String(s.name||'this session'):'';let text='',bad=true,q=null;const said=notes.get(who);if(said&&said.at!==stand(s))notes.delete(who);const word=(notes.get(who)||{}).text||'',waits=!!t&&t.state==='wait',its=x=>x&&x.text?'\nIts words: '+x.text:'';
  if(!s)text=news||!again?'This session has ended. What you typed still stands here.':'';
  else if(!y.on)text=y.own?'Typing is switched off.':'Voice is off in Home Assistant, so nothing can be sent.';
@@ -69,6 +71,6 @@ return{high:HIGH,who:()=>box.hidden?'':who,put:lay,join,early,
  now(){look();return this.who()},
  // Words that were spoken into this session (talk.js). -> '' when they are on their way, else why not, and then they stand in the field when it is open. film: 'gone' when no video stood there
  speak(id,text,film){const s=find(id),y=wants(),t=s&&s.typed,no=!s?'That session has ended.':!y||!y.on?'Typing is switched off.':s.no?s.no:t&&t.state==='wait'?'One request waits for this session already.':sent.get(id)?.going?'The last one is still on its way.':'';if(no){if(id===who)lay(id,text);return no}bring(id,text,true,film);return''},
- board(b){if(!b||!Array.isArray(b.sessions))return;board=b;news=true;look();if(o.board)o.board(b)},
+ board(b){if(!b||!Array.isArray(b.sessions))return;board=b;news=true;others();look();if(o.board)o.board(b)},
  // A new page is in the frame. What the PC tells it about the sessions is read here too
  loaded(){again=who;againT=now();news=false;try{const w=o.frame(),f=w.sessions;if(typeof f==='function')w.sessions=b=>{const r=f(b);this.board(b);return r}}catch{}}}}
