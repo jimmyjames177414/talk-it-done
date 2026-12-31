@@ -90,7 +90,7 @@ test('one session, live in a browser: seen, followed, live again by itself, and 
   assert.doesNotMatch(await tab(`${IN}.document.body.innerText`), /computer|say[: ]"|listening/i); await tap('#sBack');
   // what changes at the PC comes by itself
   b.session('Zebra shop', { status: 'busy' }); await until('the new name', async () => await jobs(tab) === 'Zebra shop');
-  // it is at work now, so a cow of its own stands behind the fence, and its picture is really there; the rules of the page have held nothing back
+  // it is at work now, so a cow of its own stands at the fence, and its picture is really there; the rules of the page have held nothing back
   await until('its cow', () => tab(`(async()=>{const w=${IN},d=w.document,u=/url\\("?(.+?)"?\\)/.exec(getComputedStyle(d.getElementById('herd')).getPropertyValue('--herd'));if(!u||!d.querySelector('#herd i'))return false;return new Promise(r=>{const i=new w.Image();i.onload=()=>r(i.width>0);i.onerror=()=>r(false);i.src=u[1]})})()`));
   assert.deepEqual(await tab(`new Promise(r=>{const w=${IN},o=new w.ReportingObserver(l=>r(l.map(x=>x.body.effectiveDirective+' '+String(x.body.blockedURL).slice(0,60))),{types:['csp-violation'],buffered:true});o.observe();setTimeout(()=>r([]),500)})`), []);
   // the other assistant, from the settings: a new page in the same tab

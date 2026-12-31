@@ -122,14 +122,13 @@ body{position:relative}html,body{margin:0;width:960px;height:455px;overflow:hidd
 [data-mood=listening] .talk{background:#5cc8ff!important}[data-mood=listening] .talk::before{border-right-color:#5cc8ff!important}[data-mood=thinking] .talk{background:#cda4ff!important}[data-mood=thinking] .talk::before{border-right-color:#cda4ff!important}[data-mood=speaking] .talk{background:#6fe39b!important}[data-mood=speaking] .talk::before{border-right-color:#6fe39b!important}[data-mood=needsyou] .talk{background:#ffb21a!important}[data-mood=needsyou] .talk::before{border-right-color:#ffb21a!important}
 #bub::before{content:'';position:absolute;inset:-14px -24px}
 /* the home with the cows (herd.js): a film lies behind, with an empty sign and calm places for the words. She is in it, so #walker is only the place where a finger finds her */
-#herd,#rails,#more{display:none}.cow #herd,.cow #rails{display:block}
-#herd{position:absolute;left:0;top:0;width:960px;height:0}#herd i{position:absolute;left:0;top:0;width:168px;height:92px;background-image:var(--herd);transform-origin:84px 84px;opacity:0;transition:transform .9s ease-in-out,opacity .8s}
-#rails{position:absolute;left:372px;top:292px;width:355px;height:53px;background-size:100% 100%}
+#herd,#more{display:none}.cow #herd{display:block}
+/* z-index 0: the cows are in front of each other, never of the words */#herd{position:absolute;z-index:0;left:0;top:0;width:960px;height:0}#herd i{position:absolute;left:0;top:0;width:168px;height:92px;background-image:var(--herd);transform-origin:84px 84px;opacity:0;transition:transform .9s ease-in-out,opacity .8s}
 .cow #more:not(:empty){display:block;position:absolute;right:30px;top:232px;height:40px;padding:0 16px;border-radius:8px 8px 0 0;background:#5e402b;border:3px solid #3a2618;border-bottom:0;color:#fff6e4;font-size:28px;line-height:36px;font-weight:600;white-space:nowrap}
 .cow #pHome>.sky,.cow #pHome>.stars,.cow #pHome>.land,.cow #fence,.cow .pole{display:none}
 .cow #sign{left:734px;top:277px;width:196px;height:70px;line-height:70px;background:none;border-color:transparent;border-width:0}
 .cow #walker{left:58px!important;top:204px;width:84px;height:190px;margin-left:-42px;visibility:hidden}
-.cow #bub,.cow.needs #bub{left:546px!important;top:351px;height:48px;border-radius:24px;font-size:30px;line-height:48px;transform:translateX(-50%)}.cow #bub::after,.cow.needs #bub::after{left:50%;right:auto;top:-13px;margin-left:-12px;border:12px solid transparent;border-top:0;border-bottom:14px solid #2c3264;transform:none}.cow.needs #bub::after{border-bottom-color:var(--warn)}
+.cow #bub,.cow.needs #bub{left:546px!important;top:356px;height:48px;border-radius:24px;font-size:30px;line-height:48px;transform:translateX(-50%)}.cow #bub::after,.cow.needs #bub::after{left:50%;right:auto;top:-13px;margin-left:-12px;border:12px solid transparent;border-top:0;border-bottom:14px solid #2c3264;transform:none}.cow.needs #bub::after{border-bottom-color:var(--warn)}
 /* the user's videos: today's, and the days before */
 .tabs{position:absolute;left:30px;top:12px;display:flex;gap:12px}.tabs b,.arrows b{height:72px;padding:0 28px;border-radius:36px;background:#2c3264;color:#dcd9f0;font-size:30px;font-weight:600;line-height:72px;white-space:nowrap}.tabs b.on{background:#ffd37a;color:#17130a}
 .arrows{position:absolute;right:108px;top:12px;display:none;align-items:center;gap:12px}.arrows.on{display:flex}.arrows b{width:84px;padding:0;display:flex;align-items:center;justify-content:center}.arrows b.no{opacity:.25}.arrows svg,#sBack svg{width:42px;height:42px;fill:none;stroke:#fff6e4;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}.arrows span{min-width:96px;text-align:center;font-size:30px;font-weight:600;white-space:nowrap}#which{min-width:190px}
@@ -198,7 +197,7 @@ body:has(#pSes.live.deep) #cog{display:none}
 <div id="meet"><div class="lab" id="ml"></div><div><span id="mt"></span><span id="mh"></span></div></div><div id="now"></div>
 <div id="moon"><i id="fill"></i></div><div id="use"><b data-n="usage"></b><div class="lab">Claude use</div></div>
 <div class="three" id="three"><div><b data-n="openTasks"></b><div class="lab">tasks</div></div><div><b data-n="myPrs"></b><div class="lab">my PRs</div></div><div><b data-n="reviews"></b><div class="lab">to review</div></div></div>
-<div id="fence"></div><div class="pole"></div><div id="herd"></div><div id="rails"></div><div id="more"></div><div id="sign"><div id="hrs"></div></div><div class="scene" id="walker"><div class="av full"></div></div><div id="bub"></div>
+<div id="fence"></div><div class="pole"></div><div id="herd"></div><div id="more"></div><div id="sign"><div id="hrs"></div></div><div class="scene" id="walker"><div class="av full"></div></div><div id="bub"></div>
 <div id="day"></div><div id="stamp"></div></section><section class="page" id="pSes"><div class="sky"></div><div class="tabs"><b data-list="open">Open</b><b data-list="closed">Closed</b></div>
 <div class="arrows" id="sPick"><b data-turn="-1"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg></b><span id="sPage"></span><b data-turn="1"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></b></div><div id="jobs"></div><div id="nos"></div>
 <div id="one"><b id="sBack"><svg viewBox="0 0 24 24"><path d="M20 12H5M11 5l-7 7 7 7"/></svg></b><div id="sName"></div><div id="sNow"></div><div id="sLeft"><div id="sAsk"></div><div id="sText"><div id="flow"></div></div><div id="sMore"></div><div id="sFacts"><div><span id="fM"></span><span id="fU"><i></i><span id="fP"></span></span></div><div><span id="fR"></span><span id="fA"></span></div></div></div><div id="sDo"></div><div id="sGone">This session has ended</div></div><div id="note"></div></section><section class="page" id="pVid"><div class="sky"></div><div class="tabs"><b data-tab="today">Today</b><b data-tab="past">Past days</b></div>
@@ -239,7 +238,7 @@ var LOOK={numbers:function(v,txt,fit,$){LOOK.again=function(){LOOK.numbers(v,txt
 tick:function(d,txt,$){LOOK.light(d);LOOK.time(d);var h=d.getHours();document.body.dataset.sky=h>=8&&h<17?'day':h===7||h===6||h===17||h===18?'dusk':'night';
   txt('clock',(h%12||12)+':'+String(d.getMinutes()).padStart(2,'0'));txt('date',['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][d.getDay()]+' '+d.getDate()+' '+['January','February','March','April','May','June','July','August','September','October','November','December'][d.getMonth()]);
   if(!$('stars').firstChild)[[262,22],[318,48],[395,14],[468,40],[540,20],[570,62],[566,118],[574,180],[528,206],[14,70],[12,190],[858,14],[944,96],[600,232],[720,226],[840,216],[930,238]].forEach(function(p){var s=document.createElement('i');s.style.left=p[0]+'px';s.style.top=p[1]+'px';$('stars').appendChild(s)})}};
-var HERD={ginger:'{{cow/ginger}}',black:'{{cow/black}}',cream:'{{cow/cream}}',day:'{{cow/fence-day}}',evening:'{{cow/fence-evening}}',night:'{{cow/fence-night}}'};
+var HERD={ginger:'{{cow/ginger}}',black:'{{cow/black}}',cream:'{{cow/cream}}'};
 {{herd}}
 {{clock}}
 {{machine}}

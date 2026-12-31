@@ -26,15 +26,15 @@ A new one, or a new page: [make-it-yours.md](make-it-yours.md).
 
 ## The home with the highland cows
 
-<img src="pictures/herd.gif" width="640" alt="Just Rachel, a highland cow and her calf in a pasture. Behind the fence cow after cow comes in, until twelve stand in a pile and a small sign says: and 2 more">
+<img src="pictures/herd.gif" width="640" alt="Just Rachel, a highland cow and her calf in a pasture. At the fence cow after cow comes in, until twelve stand in a pile and a small sign says: and 2 more">
 
 | What you see | What it is |
 |---|---|
 | The film behind the numbers | Rachel, a cow and her calf, 12 seconds that come round: by day from 7:00 to 16:30, in the evening to 19:30, then the night. It changes when the round is over |
 | Something small, now and then | Every three to six minutes, once nobody has touched or said anything for a minute: she scratches the cow, brushes the hair out of its eyes, reads with it looking over her shoulder, or a bird rides on its horn |
-| A cow behind the fence | One for each session at work, up to seven beside each other. From eight on they pile up, up to twelve. Then a small sign says "and 3 more" |
+| A cow at the fence | One for each session at work, up to seven beside each other. From eight on they pile up, up to twelve. Then a small sign says "and 3 more" |
 | A cow with a bell | A session that waits for you. She rings it every few seconds |
-| Nobody behind the fence | No session is at work |
+| Nobody at the fence | No session is at work |
 
 <img src="pictures/bird.gif" width="440" alt="Just Rachel's home: a bird lands on the horn of the cow and rides along">
 
@@ -49,7 +49,7 @@ A new one, or a new page: [make-it-yours.md](make-it-yours.md).
 
 ## The time in the sky
 
-<img src="pictures/clock.gif" width="640" alt="The home of Just Rachel with the time 11:26 AM large in the sky. A red pencil rubs out the 6 and draws a 7">
+<img src="pictures/clock.gif" width="640" alt="The home of Just Rachel with the time 12:04 PM large in the sky. A red pencil rubs out the 4 and draws a 5">
 
 | What | How |
 |---|---|

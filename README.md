@@ -28,9 +28,9 @@ Everything in these pictures is made up. They are from the demo, except the four
 |---|---|
 | <img src="docs/pictures/sessions.png" width="400" alt="Four sessions: one needs you at the PC, one works, one is idle, one has a job in the background"> | <img src="docs/pictures/session.png" width="400" alt="One session in full: what it said, and the buttons Talk to it, Read it out, More"> |
 
-**Or count the cows.** With Just Rachel every session at work is a highland cow behind the fence. One with a bell waits for you. From eight on they pile up.
+**Or count the cows.** With Just Rachel every session at work is a highland cow at the fence. One with a bell waits for you. From eight on they pile up.
 
-<img src="docs/pictures/herd.gif" width="640" alt="Just Rachel, a highland cow and her calf in a pasture. Behind the fence stand three cows for three sessions. More and more come in, until twelve stand in a pile and a small sign says: and 2 more">
+<img src="docs/pictures/herd.gif" width="640" alt="Just Rachel, a highland cow and her calf in a pasture. At the fence stand three cows for three sessions. More and more come in, until twelve stand in a pile and a small sign says: and 2 more">
 
 **How many agents they have out.** Titles that could give something private away are not shown.
 
