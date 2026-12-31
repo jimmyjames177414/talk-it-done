@@ -6,11 +6,9 @@
 
 You start a task at the desk and walk away. From the kitchen you ask how it is going, hand out the next task, and hear when it is done. What cannot be undone waits for your yes.
 
-**Meet Rachel, in a minute.** The requests in it are examples, and the voices are computer-made.
+**What it does, in a minute and a half.** You ask from the kitchen, it answers, it waits for your yes before it deletes, and you type to a session in your browser. The sessions and answers are made up, and the voices are computer-made.
 
-https://github.com/user-attachments/assets/7303edd1-0f38-4537-abde-64b122516ae3
-
-The same video as a file: [docs/video/meet-rachel.mp4](docs/video/meet-rachel.mp4)
+https://github.com/user-attachments/assets/5325fa95-1139-4bd4-95e7-b91954fcee60
 
 [What it does](#what-it-does) · [How it works](#how-it-works) · [Set it up](#set-it-up) · [Which Echo Show](#which-echo-show-can-you-use) · [What you can say](#what-you-can-say) · [Make it yours](#make-it-yours) · [Safety](#safety) · [Limits](#limits) · [About the author](#about-the-author)
 
@@ -54,7 +52,7 @@ Everything in these pictures is made up. They are from the demo, except the five
 |---|---|
 | <img src="docs/pictures/settings.png" width="400" alt="The settings: the assistant, Just Rachel, Play everything, and the colour of the cows: ginger, black, cream, or a new one every day"> | <img src="docs/pictures/home-line.png" width="400" alt="The same home page, drawn with one white line"> |
 
-**And a little life, while nobody asks for anything.** Line Rachel is one line that draws everything. She has fifteen small stories, some with the whole family.
+**And a little life, while nobody asks for anything.** Line Rachel is one line that draws everything. She has fifteen small stories, some with the whole family. A video of a minute shows who she is: [Meet Rachel](https://github.com/user-attachments/assets/7303edd1-0f38-4537-abde-64b122516ae3), also [as a file](docs/video/meet-rachel.mp4).
 
 | | |
 |---|---|
