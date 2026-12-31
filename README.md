@@ -10,7 +10,7 @@ You start a task at the desk and walk away. From the kitchen you ask how it is g
 
 ## What it does
 
-Everything in these pictures is made up. They are from the demo, except the four of Just Rachel's films further down.
+Everything in these pictures is made up. They are from the demo, except the five of Just Rachel's films further down.
 
 **It asks before it does what cannot be undone.** Deleting, publishing and writing to a person wait for "Computer, yes", or for a finger that rests on Yes for a second.
 
@@ -61,6 +61,7 @@ demo. They come as one separate download, and nothing needs them. Without them s
 |---|---|
 | <img src="docs/pictures/king.gif" width="400" alt="Just Rachel jumps and cheers: KING!"> | <img src="docs/pictures/coffee.jpg" width="400" alt="Coffee for two on the porch"> |
 | <img src="docs/pictures/street.gif" width="400" alt="Just Rachel rides a highland cow down the street of a little western town, with a bird on its horn, and waves. The baker and the postman wave back"> | <img src="docs/pictures/call.gif" width="400" alt="Two highland cows come running to Just Rachel. The big one is there first. The calf runs so hard that it falls over, gets up with a flower on its nose, and all three laugh"> |
+| <img src="docs/pictures/flick.gif" width="400" alt="Just Rachel throws her long hair back like in a shampoo advert. The highland cow beside her watches, does the same, and does it better"> | |
 
 It also has a clock, and plays videos that you put on it: [docs/screen.md](docs/screen.md).
 
