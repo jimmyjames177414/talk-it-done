@@ -1,0 +1,6 @@
+cffi==2.1.1
+comtypes==1.5.1
+miniaudio==1.73
+psutil==7.2.2
+pycaw==20260927
+pycparser==3.12

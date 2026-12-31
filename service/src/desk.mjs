@@ -1,0 +1,753 @@
+// The rules: who may be spoken to, what is sent where, and what is said back. Nothing here touches the network or Claude
+// directly (main.mjs and claude.mjs do), so the tests can run all of it.
+import { randomBytes } from 'node:crypto';
+import { leadingName, match, spokenList, spokenNames } from './names.mjs';
+import { parse, steers, takenBack } from './intents.mjs';
+import { answer, keyword, needs, parts, toSpeech } from './speech.mjs';
+
+const REQUEST_MS = 10_000;            // a request older than this is refused
+const CONTROL_MS = 70_000;            // Home Assistant repeats its switches every 20 s; silent this long = off
+const SEEN_MS = 7_000;                // how long an acknowledgement waits for Claude to have the prompt
+const LOST_MS = 120_000;              // a prompt an idle session never took
+const HOLD_MS = 30 * 60_000;          // how long a prompt waits for a busy session
+const ASKING_MS = 60_000;             // how long "which one?" stays open
+const PROGRESS_MS = 5 * 60_000;
+const HOLDS_MS = 30 * 60_000;         // how long a session the user chose stays chosen after the user last spoke to it, before the usual one is back
+const CHECK_MS = 5 * 60_000;          // how long Claude's "shall I?" can be answered
+const ASKED_MS = 10 * 60_000;         // how long one word can be the answer to a session's question
+const LOOKS_MS = 10 * 60_000;         // how long the board carries what the sessions said, after the user last looked at it
+const WORK_MS = 60_000;               // a spoken request that took this long was work, not a question
+const STALE_EVENT_MS = 10 * 60_000;
+const ON_IT = ['On it.', 'Got it.', 'Okay, on it.', 'Will do.', 'Right away.'];      // To the usual session something short instead of "Sent to", and not always the same
+const LINE = 5;                       // requests that can wait for one busy session
+const TURNS = 6, GONE_MS = 3 * 60_000;      // the user's requests on the Show: so many, and so long after the last word of each 
+const BEGIN_MS = 30_000;              // an answer nobody began to speak in this time stands there as answered
+const WAITS = 'An answer waits for your headset.';      // all that the Show says of it
+const PIECE_MS = 60_000;              // one piece is never spoken longer than this: no word from the Echo any more
+const PIECE = 220;                    // characters in one piece of what is read out. The user can break in at once, Voice off waits for the end of a piece
+const CUT_MS = 10_000;                // a turn that ended without saying so (someone pressed Escape at the PC)
+const NOT_SENT = new Set(['no-session', 'no-socket', 'no-key', 'unsafe-socket-dir', 'unreachable', 'no-reply-socket', 'refused', 'denied', 'expired']);      // see send() in sessions.mjs
+const SPEAKS = { all: ['finished', 'waiting', 'error', 'progress', 'ready'], finished: ['finished', 'ready'], attention: ['waiting', 'error'], silent: [] };
+const DOING = { Bash: 'running a command', Read: 'reading files', Grep: 'searching files', Glob: 'searching files', Edit: 'editing a file', Write: 'writing a file', NotebookEdit: 'editing a notebook', Agent: 'running an agent', WebSearch: 'searching the web', WebFetch: 'reading a web page' };
+// What the user's finger can ask a session, in the words Claude gets
+const TAPS = { go: 'Continue with what you were doing, or with what you recommended.', where: 'Where are we? Say what is done, what is left and what comes next.', need: 'Do you need anything from me? If you do, say exactly what.' };
+const TAPPED = { go: 'Carry on', where: 'Where are we?', need: 'Need me?' };      // and what stands on the button
+const WANTS = { Bash: 'run a command', Edit: 'edit a file', Write: 'write a file', NotebookEdit: 'edit a notebook', Agent: 'start an agent' };
+// The whole request is a yes, or a no. "Yes, but leave the second one" is neither: Claude gets the words, and asks again
+const YES = /^(?:(?:oh |okay |ok )?(?:yes|yeah|yep|yup|sure|confirmed|confirm|approved|go ahead|do it|please do)(?:[\s,.!]+(?:yes|please|sure|confirm|go ahead|do it|do that|delete it|push it|send it|computer))*)$/i, NO = /^(?:no|nope|don't|do not|not now|leave it|no,? (?:don't|do not|leave it|stop|cancel))(?: do (?:it|that))?(?:[\s,.!]+computer)?$/i;
+const ANSWERS = /^(?:yes|yeah|yep|sure|no|nope|okay|ok|allow|approved?|continue|proceed|go|retry|again|correct|right|wrong|both|all|neither|either|first|second|third|last|one|two|three|four|five|help|\d+)$/i;
+// After "never mind" to a request that was already sent
+const TOOK_BACK = 'The user took the last request back, and you were stopped. Do nothing more for it, and undo nothing. Say in one short sentence what was already done for it, or that nothing was.', DROPPED = 'Okay, dropped.', TAKEN_MS = 120_000;
+const wordsOf = s => new Set(s.toLowerCase().match(/[\p{L}\p{N}]+/gu));
+const again = (first, then) => { const was = wordsOf(first), is = wordsOf(then); return [...was].filter(w => is.has(w)).length >= was.size / 2; };      // the same answer, written once more
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const ready = status => status === 'idle' || status === 'shell';
+
+// turns(list) gets the user's last requests with what became of each, whenever that changes.
+// scene(name) plays one of Rachel's scenes and tells how many ms it takes: an answer waits for the scene before it
+export function createDesk({ claude, config = {}, publish, show = () => {}, mood = () => {}, scene = () => 0, board = () => {}, turns: showTurns = () => {}, video = { state: () => 'gone', start: () => false, steer() {}, open: () => false }, media = { ready() {}, rest() {}, pause: async () => null }, save = () => {}, saved = {}, now = Date.now, log = () => {}, wait = ms => new Promise(r => setTimeout(r, ms)) }) {
+  const wake = config.wakeWords || ['computer', 'alexa', 'echo', 'amazon', 'ziggy'];
+  let control = null, connected = false, offset = 0, lastControl = saved.lastControl || 0, selected = saved.selected || null, used = saved.used || 0, place = saved.place || null;
+  const started = now();
+  const asked = new Map(Object.entries(saved.asked || {}));           // session -> the spoken prompt it is answering
+  const follows = new Map(Object.entries(saved.follows || {}));       // session -> the Echo that last spoke to it
+  const held = new Map(), opening = new Map(), asking = new Map(), ids = new Map(), waiters = new Map();
+  const carried = new Map(), wants = new Map(), finishing = new Map(), before = new Map(), missing = new Map();
+  const readings = new Map();                                        // what is on its way to an Echo: its pieces, and the last one that was begun
+  const checks = new Map(), questions = new Map();                    // the Echo -> what waits for its yes; session -> when it last asked the user something
+  let onIts = 0, recent = [], queue = Promise.resolve(), lastState = '';
+  // The board on the Show: what the user sees of the sessions there, and what the user's last tap did
+  const told = new Map();
+  let lastTap = '', tapAt = 0, looked = 0, telling = false, flash = null, ended = null, endedAt = 0, lastBoard = '', boardAt = 0;
+
+  // The user's requests, oldest first. Only here: not in what is saved, not in the log, not on the broker. prompt: the id it went to a session with
+  let turns = [], lastTurns = null, turnsAt = 0, turnsDue = false, wasOn = started;
+
+  const keep = () => save({ lastControl, selected, used, place, asked: Object.fromEntries(asked), follows: Object.fromEntries(follows) });
+  const names = list => spokenNames(list, config.aliases);
+  const live = () => claude.sessions();
+  const choose = id => { selected = id; used = now(); keep(); };
+  // The usual session: the newest one of that name (config.defaultSession: "nightly-build" finds today's)
+  const usualOne = sessions => config.defaultSession ? sessions.filter(s => s.name.startsWith(config.defaultSession) && /^\W*(?:\d|$)/.test(s.name.slice(config.defaultSession.length)) && claude.guarded(s)).sort((a, b) => a.name < b.name ? 1 : -1)[0] : undefined;
+  // Whom the user means when the user names nobody: the session the user chose, as long as the user keeps speaking to it, else the usual one.
+  // One that ended while in use is not replaced
+  function current(sessions) {
+    if (!config.defaultSession || (selected && (now() - used < HOLDS_MS || asked.has(selected)))) return sessions.find(s => s.id === selected);
+    const usual = usualOne(sessions);
+    if (usual && usual.id !== selected) { selected = usual.id; keep(); }
+    return usual || sessions.find(s => s.id === selected);
+  }
+  const minutes = d => d.getHours() * 60 + d.getMinutes();
+  const clock = t => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? m[1] * 60 + Number(m[2]) : null; };
+  function quiet() {
+    const from = clock(control?.quietFrom), to = clock(control?.quietTo), t = minutes(new Date(now()));
+    return from !== null && to !== null && from !== to && (from < to ? t >= from && t < to : t >= from || t < to);
+  }
+  // Off unless Home Assistant said "on" lately, over a connection that is up
+  const heard = () => connected && !!control && now() - control.heard < CONTROL_MS;
+  const enabled = () => heard() && control.enabled;
+  const speaks = kind => enabled() && !quiet() && (SPEAKS[control.notify] || []).includes(kind);
+  const say = (speech, more = {}) => ({ speech, listen: false, pending: false, ...more });
+
+  // Spoken in pieces: Home Assistant says when it begins one, and then its words go on the screen. ask: what waits for the user's yes. It
+  // comes last, and can be answered from the moment it is spoken. aloud: the user asked to hear it, so no setting for announcements counts
+  // turn: the request it answers. -> whether it goes to an Echo
+  function announce(kind, { request = null, origin = null, speech, ask, aloud = false, you = null, turn = null, n = turn?.n }) {
+    const speak = aloud ? enabled() : speaks(kind);
+    if (!speak && !request) return false;                                   // nobody is waiting for it and it may not be spoken
+    const reading = randomBytes(8).toString('hex'), pieces = parts(speech, PIECE);
+    if (ask) ask = { ...ask, turn };
+    if (ask) pieces.push(`${ask.text} Wake me, then say yes or no.`);
+    speech = pieces.join(' ');
+    for (const [id, r] of readings) if (now() - r.made > HOLD_MS) readings.delete(id);
+    if (speak && checks.has(origin?.key)) checks.get(origin.key).again = true;      // the user hears something else now
+    if (speak) readings.set(reading, { pieces, at: -1, ask, key: origin?.key, made: now(), you, turn, n });
+    if (ask && String(origin?.key).startsWith('app:')) asks(origin.key, ask);      // a phone has all of it at once
+    publish('announce', { kind, request, origin, speech, speak, ...(speak ? { reading, pieces } : {}), ...(ask && { asks: true }) });
+    note(null, cut(speech, 300));
+    return speak;
+  }
+  function onPiece({ key, reading, piece, seconds }) {
+    const r = readings.get(reading), repeats = r?.waits && piece === r.at;      // the headset went in the middle of it
+    if (!r || !enabled() || !Number.isInteger(piece) || piece <= r.at && !repeats || piece >= r.pieces.length) return;
+    const first = Math.min(r.at + 1, piece), words = r.pieces.slice(first, piece + 1).join(' ');      // more than one: an Echo that takes only the whole
+    r.at = piece; r.waits = false; if (r.turn) r.turn.waits = false;
+    if (r.turn && r.turn.state !== 'no') { set(r.turn, 'speaking'); r.turn.ear = key; }
+    if (r.ask && piece === r.pieces.length - 1) show(null, r.ask.shown, asks(r.key, r.ask)); else show(r.you, words, undefined, seconds > 0 ? seconds : undefined, r.n);
+  }
+  function note(you, desk) { recent = [{ at: now(), you, desk }, ...recent].slice(0, 10); }
+
+  // ---- The user's requests, and what became of each ----
+  const OPEN = ['heard', 'work', 'wait', 'ask'], isOpen = t => OPEN.includes(t.state);
+  const clean = t => toSpeech(t.replace(new RegExp(`^\\s*(?:${wake.join('|')})[,.!:]\\s*`, 'i'), ''), wake);
+  // gist: what goes to the session, without "tell website to"
+  function begin(said, state, { origin, tap, text = '', late }, gist = said) {
+    if (String(origin?.key).startsWith('app:')) return null;          // a phone has its own screen
+    sweep();
+    const you = cut(clean(said), 300), short = tap || clean(gist), others = turns.filter(isOpen);
+    const t = { n: (turns.at(-1)?.n || 0) + 1, gist, you, ...keyword(tap || gist, short, turns.map(o => o.word)), short, tap, late, state, text, at: now(), since: now() };
+    if (state !== 'unclear') for (const o of others) o.crowd = t.crowd = true;
+    turns.push(t); set(t, state);
+    return t;
+  }
+  function set(t, state, text) {
+    if (!t) return;
+    Object.assign(t, { state, since: now(), loose: 0 }); if (text !== undefined) t.text = cut(text, 1500);
+    const rests = o => !isOpen(o) && o.state !== 'speaking' && o !== t;
+    while (turns.length > TURNS && turns.some(rests)) turns.splice(turns.findIndex(rests), 1);
+    due();
+  }
+  const turnOf = prompt => prompt ? turns.find(t => t.prompt === prompt) : undefined;
+  const checkOf = t => [...checks.values()].find(c => c.turn === t && c.until > now());
+  const over = t => set(t, checkOf(t) ? 'ask' : 'done');              // spoken to its end, or broken off
+  const busier = () => { for (const t of turns.filter(isOpen)) t.crowd = true; };
+  // Which question this answers, in front of the answer: only when the user could take it for another one's
+  function about(t) {
+    if (!t || !(t.crowd || turns.includes(t) && turns.at(-1) !== t)) return '';
+    const twin = turns.some(o => o !== t && o.word.toLowerCase() === t.word.toLowerCase()), first = t.short.replace(/[.?!:]+$/, '').split(' ').slice(0, 6).join(' ').replace(/[,.;:?!]+$/, '');
+    return `${toSpeech(t.tap ? `${first}, on ${names(live().sessions).get(t.session) || 'that session'}:` : t.telling && !twin ? `About the ${t.word} question:` : `About your request, ${first}:`, wake)} `;
+  }
+  // More than six are open: the ones in the middle of the line stay off the screen
+  function drawTurns() {
+    const list = [...turns]; while (list.length > TURNS) list.splice(Math.max(0, list.findLastIndex((t, i) => t.state === 'wait' && i < list.length - 1)), 1);
+    const body = list.map(t => ({ n: t.n, you: t.you, word: t.word, state: t.state, text: isOpen(t) && t.state !== 'ask' ? '' : t.waits ? WAITS : t.text, check: t.state === 'ask' && checkOf(t)?.n || null, at: t.at })), text = JSON.stringify(body);
+    if (text === lastTurns && (!list.length || now() - turnsAt < 30_000)) return;
+    lastTurns = text; turnsAt = now(); showTurns(body);
+  }
+  function due() { if (!turnsDue) { turnsDue = true; queueMicrotask(() => { turnsDue = false; drawTurns(); }); } }      // several steps at once are one change
+  const forget = () => { turns = []; due(); };
+  // What nobody reports: an answer that was never spoken, a question that ran out, and what has stood there long enough
+  function sweep() {
+    if (enabled()) wasOn = now(); else if (control || now() - wasOn > CONTROL_MS) { if (turns.length) forget(); return; }
+    const at = new Set([...asked.values()].map(a => a.id));
+    for (const t of turns) {
+      if (t.state === 'ask' && !checkOf(t)) set(t, 'done');
+      else if (t.state === 'speaking' && now() - t.since > PIECE_MS) over(t);
+      else if (['heard', 'work'].includes(t.state) && t.prompt && !at.has(t.prompt)) { t.loose ||= now(); if (now() - t.loose > BEGIN_MS) set(t, t.text ? 'done' : 'failed'); }
+    }
+    const left = turns.filter(t => isOpen(t) || t.state === 'speaking' || now() - t.since < GONE_MS);
+    if (left.length !== turns.length) { turns = left; due(); }
+  }
+
+  // ---- Home Assistant's switches ----
+  function onControl(body) {
+    if (!(body.ts > lastControl)) return log('control refused: not newer than the last one');      // a replay
+    lastControl = body.ts; offset = now() - body.ts;
+    const was = control?.enabled;
+    control = { enabled: body.enabled === true, mode: ['supervised', 'act'].includes(body.mode) ? body.mode : 'conversation',
+      notify: SPEAKS[body.notify] ? body.notify : 'silent', quietFrom: body.quietFrom, quietTo: body.quietTo, everySession: body.everySession === true, heard: now() };
+    claude.followAll(control.enabled && control.everySession);
+    if (!control.enabled) { forget(); held.clear(); asking.clear(); readings.clear(); if (checks.size) { checks.clear(); show(null, null, null); } }
+    if (!control.enabled || control.mode !== 'act') for (const id of asked.keys()) claude.restrain(id);      // the off switch works during a task
+    if (was !== control.enabled) log(`voice ${control.enabled ? 'on' : 'off'}`);
+    keep();
+  }
+  function onConnection(up) { connected = up; if (!up) control = null; }
+
+  // ---- Rachel, on the Show ----
+  // What the Echo is doing, from Home Assistant. When it is quiet and a session is at work on what the user said, she only looks it
+  let ear = 'idle', heardEar = 0, looks = '', hearing = null;            // hearing: the request that is being listened to. since: when it began, as Home Assistant said it
+  function onWaits({ reading }) { const r = readings.get(reading); if (r) r.waits = true; if (r?.turn) { r.turn.waits = true; due(); } show(null, WAITS); }
+  function onEar(body) { if (body.state === 'waits') { if (enabled() && now() - (body.ts + offset) < REQUEST_MS) onWaits(body); return; } if (body.reading) { if (now() - (body.ts + offset) < REQUEST_MS) onPiece(body); } if (body.ts > heardEar && now() - (body.ts + offset) < REQUEST_MS) { heardEar = body.ts; ear = String(body.state); hears(body.ts); here(body.key); look(); if (!body.reading && ear !== 'responding') for (const t of turns) if (t.state === 'speaking' && t.ear === body.key) over(t); } }
+  function hears(since) { hearing = ear === 'listening' ? { since, from: now(), tapped: false } : null; if (hearing && enabled()) media.ready(); else media.rest(); }
+  // A tap while somebody is listened to: what plays on this PC stands still, and nothing here ever starts it again. Then the room is quiet, and the
+  // request ends by itself. When nothing plays here, or something plays on, the listening ends instead, with what was said so far
+  async function hold(age) {
+    const h = hearing;
+    if (!enabled() || !h || h.tapped || now() - age < h.from) return log('tap refused: nobody is listened to, or there was a tap already');
+    h.tapped = true;
+    const r = await media.pause().catch(() => null);
+    if (r && r.playing > 0 && r.paused === r.playing) return log(`tap: paused ${r.paused}`);
+    if (hearing !== h) return;
+    log(`tap: the listening ends, ${r ? `paused ${r.paused} of ${r.playing}` : 'nothing here could pause'}`); publish('announce', { kind: 'enough', since: h.since });
+  }
+  const here = key => { if (/^assist_satellite\./.test(key || '') && key !== place) { place = String(key).slice(0, 120); keep(); } };
+  function look() {
+    const m = enabled() && { listening: 'listening', processing: 'thinking', responding: 'speaking' }[ear], next = m ? [m, false] : asked.size ? ['thinking', true] : ['resting', false];
+    if (next.join() !== looks) { looks = next.join(); mood(...next); }
+  }
+
+  // ---- Requests ----
+  function onRequest(body) {
+    const age = now() - (body.ts + offset);
+    for (const [id, t] of ids) if (now() - t > 6 * REQUEST_MS) ids.delete(id);
+    if (typeof body.id !== 'string' || !/^[\w-]{8,64}$/.test(body.id)) return log('request refused: malformed');
+    if (ids.has(body.id)) return log('request refused: repeated');
+    ids.set(body.id, now());
+    const reply = ({ page, shown, ...r }, n) => {
+      publish('reply', { id: body.id, ...r });
+      if (!page && typeof body.select !== 'string' && !String(body.origin?.key).startsWith('app:')) show(typeof body.text === 'string' ? body.text.trim().slice(0, 300) : '', shown || r.speech, undefined, undefined, n);     // a phone has its own screen; and a page the user asked for is the answer
+    };
+    if (!enabled()) return reply(say('Talk It Done is switched off.', { code: 'off' }));
+    if (!(age <= REQUEST_MS && age > -REQUEST_MS) || body.ts + offset < started) { log('request refused: expired'); return reply(say('That request was too old, so nothing was sent.', { code: 'expired' })); }
+    const text = typeof body.text === 'string' ? body.text.trim() : '';
+    const origin = { key: String(body.origin?.key || 'unknown').slice(0, 120) };
+    here(origin.key);
+    // Heard, but only after the Echo had stopped waiting: the user may have said it again by now, so it is not sent
+    const gone = body.lost === true && takenBack(text)?.rest;
+    if (gone) { log('request dropped: taken back'); keepLate(gone, origin, `${DROPPED} Nothing was sent.`); return state(); }      // the user did not want it anyway
+    if (body.lost === true) { log('request lost: heard too late'); note(text, 'Not sent: heard too late.'); const n = keepLate(text, origin)?.n; return announce('error', { origin, n, aloud: true, you: text.slice(0, 300), speech: 'This one reached me too late, so I did not send it. Please say it again.' }); }
+    const pick = typeof body.select === 'string' ? body.select : null;
+    if (!pick && (!text || text.length > 1000)) return reply(say('Please give me one short request.', { code: 'length' }));
+    const film = pick || origin.key.startsWith('app:') ? 'gone' : video.state();
+    if (film !== 'gone') {
+      const asked4 = checks.get(origin.key)?.until > now() && !/video/i.test(text), to = asked4 && steers(text)?.what === 'stop' ? null : steers(text);      // "cancel" is for the question first
+      if (to) { video.steer(to.what, to.seconds); return publish('reply', { id: body.id, ...say(to.what === 'stop' ? 'Stopped the video.' : 'Okay.') }); }
+      // The Show hears its own video: nothing said in it may become a request
+      if (film === 'on') return reply(say('That may have been the video, so nothing was sent. Say, pause the video, and then ask me.', { code: 'video' }));
+    }
+    queue = queue.then(async () => {
+      let r; const before = turns.at(-1)?.n || 0, asks4 = checks.get(origin.key)?.turn;
+      try { r = !enabled() ? say('Talk It Done is switched off.', { code: 'off' }) : pick ? pickOne(pick) : await handle(text, { origin, request: body.id, you: text }); }
+      catch (err) { log(`request failed: ${err.message}`); r = say('Something went wrong on the PC. Check there before you try again.', { code: 'error' }); }
+      if (!pick) note(text, r.speech);
+      reply(r, turns.at(-1)?.n > before ? turns.at(-1).n : checks.has(origin.key) ? undefined : asks4?.n); state();      // which of the user's requests this is about: a new one, or the question the user answered
+    });
+    return queue;
+  }
+
+  // Only what would have gone to a session can still be sent. A yes, a no or a command belonged to that moment
+  function keepLate(text, origin, why = '') {
+    if (!text || text.length > 1000 || YES.test(parse(text).text || '') || NO.test(parse(text).text || '') || stray(text)) return;
+    const { sessions } = live(), to = meant(parse(text), sessions, names(sessions));
+    if (to) return begin(text, 'late', { origin, text: why, late: { text: to.text, named: !!(to.id || to.options), id: to.id || (to.options ? null : current(sessions)?.id) } }, to.text);
+  }
+  // The request in a sentence, and the session it names: { text, id?, options? }, or null when it is not one for Claude
+  function meant(c, sessions, all) {
+    if (c.kind === 'prompt') return { text: c.text };
+    if (c.kind === 'ask') return addressed(c, sessions, all);
+    if (!['select', 'resume', 'status'].includes(c.kind) || c.sure || !c.name) return null;
+    const m = match(c.name, all), old = c.kind === 'resume' && !m.id ? match(c.name, names(claude.past(new Set(all.keys())))) : {};
+    return m.id || m.options || old.id || old.options ? null : { text: c.text };
+  }
+  function addressed(c, sessions, all) {
+    let lead = leadingName(c.rest, all);
+    if (!lead) {                                     // "tell the garden planet session to ...": named as a session, and heard almost right
+      const [, name, rest] = /^((?:\S+ ){0,5}\S+?) sessions?,? (.+)$/i.exec(c.rest) || [], m = name ? match(name, all) : {};
+      if (!m.id && !m.options) return { text: c.text };
+      lead = { ...m, rest };
+    }
+    const text = lead.rest.replace(/^(?:to|that)\s+/i, '');
+    if (lead.id) return { id: lead.id, text };
+    const able = sessions.filter(s => lead.options.includes(s.id) && claude.guarded(s)).map(s => s.id);      // the others take no prompt
+    return able.length === 1 ? { id: able[0], text } : { options: able.length ? able : lead.options, text };
+  }
+  // Half a sentence, or somebody else's: one word that answers nothing
+  const stray = words => { const lone = /^\W*([\p{L}\p{N}']+)\W*$/u.exec(words)?.[1]; return lone && !ANSWERS.test(lone) ? lone : ''; };
+
+  function pickOne(id) {
+    const { sessions } = live(), s = sessions.find(x => x.id === id);
+    if (!s) return say('That session has ended.');
+    choose(id);
+    return say(`Switched to ${names(sessions).get(id)}.`);
+  }
+  const askWhich = (ctx, options, then, lead, all) => {
+    if (!options.length) { asking.delete(ctx.origin.key); return say(`${/[.?!]$/.test(lead) ? '' : `${lead.replace(/\. [^.]*$/, '.')} `}No sessions are running.`); }
+    asking.set(ctx.origin.key, { options, then, until: now() + ASKING_MS });
+    return say(`${lead} ${cap(spokenList(options.map(id => all.get(id)), 'or'))}?`, { listen: true });
+  };
+
+  // "Never mind": what the user said before it goes nowhere, but stays on the Show for a while, with a button that sends it after all.
+  // On its own it is about the request before it, while that waits or is at work. null: the session has to hear it
+  async function dropped({ rest, last, firm }, { origin }, sessions, all) {
+    const open = asking.get(origin.key), check = checks.get(origin.key), t = turns.at(-1), near = t && (last || now() - t.at < TAKEN_MS), nothing = `${DROPPED} Nothing was sent.`;
+    asking.delete(origin.key); log('request dropped: taken back');
+    if (check?.until > now()) refuse(check.session);
+    if (rest) { keepLate(rest, origin, nothing); return say(DROPPED); }
+    if (open?.until > now()) { if (open.then.kind === 'prompt') begin(open.then.you, 'late', { origin, text: nothing, late: { text: open.then.text, named: false, id: null } }, open.then.text); return say(DROPPED); }
+    if (check?.until > now()) return say('Okay, that was not done.');
+    const name = all.get(t?.session), s = sessions.find(x => x.id === t?.session), again = text => { t.late = { text: t.gist, named: true, id: t.session }; set(t, 'late', text); };
+    if (near && t.state === 'wait') {
+      const line = (held.get(t.session) || []).filter(h => h.turn !== t);
+      if (line.length) held.set(t.session, line); else held.delete(t.session);
+      again(nothing); return say(DROPPED);
+    }
+    if (['heard', 'work'].includes(t?.state) && s && asked.get(s.id)?.id === t.prompt) {
+      if (!near) return say(`Okay. ${cap(name)} is still working on your last request. Say stop, if you want it stopped.`);
+      if (claude.status(s) !== 'busy') return say(`That was already sent to ${name}, and I can't take it back from here.`);
+      const r = await halt(s);
+      if (claude.status(s) === 'busy' || asked.has(s.id)) return r;
+      again(`Stopped ${name}, as you said.`);
+      await deliver(s, TOOK_BACK, { origin, request: null, you: 'What was already done?', tap: 'What was done?' });
+      return say(`Okay, I stopped ${name}.${asked.has(s.id) ? ' It will say what was already done.' : ''}`, { pending: true });
+    }
+    return t?.state !== 'late' && (last || firm && near) ? null : say('Okay.');
+  }
+
+  async function handle(text, ctx) {
+    const { fresh, sessions } = live(), all = names(sessions), key = ctx.origin.key;
+    const back = takenBack(text), gone = back && await dropped(back, ctx, sessions, all);
+    if (gone) return gone;
+    const open = asking.get(key); asking.delete(key);
+    if (open && open.until > now()) {
+      if (/^\W*(never ?mind|cancel|forget it|nothing|none|no|stop)\W*$/i.test(text)) return say('Okay.');
+      const choices = open.then.kind === 'resume' ? names(open.then.past) : all;
+      const m = match(text.replace(/^(?:switch to|use|select|ask|tell)\s+/i, ''), new Map(open.options.filter(id => choices.has(id)).map(id => [id, choices.get(id)])));
+      if (m.id) return act(open.then, m.id);
+      if (m.options) return askWhich(ctx, m.options, open.then, 'Which one?', choices);
+      if (parse(text).kind === 'prompt') { const speech = 'I did not catch which session, so nothing was sent.'; if (open.then.kind === 'prompt') begin(open.then.you, 'unclear', { ...ctx, text: speech }, open.then.text); return say(speech); }
+    }
+    if (!fresh) return say('I found no Claude Code sessions folder on the PC, so nothing was sent.', { code: 'stale' });
+
+    const c = parse(text), check = checks.get(key);
+    if (check && check.until > now()) {
+      const s = sessions.find(x => x.id === check.session), who = cap(all.get(check.session) || 'that session');
+      if (c.kind === 'nothing' || NO.test(c.text || '') || /^\W*(?:stop|cancel)(?:\W+computer)?\W*$/i.test(text)) { refuse(check.session); return say('Okay, that was not done.'); }
+      if (c.kind === 'prompt' && YES.test(c.text)) {
+        if (s && check.again) { check.again = false; return say(`${who} asked: ${check.ask} If you mean that, wake me and say yes once more.`, { asks: true }); }
+        return agree(key, s, ctx);
+      }
+    }
+    const byName = (name, then) => {
+      const m = match(name, all);
+      return m.id ? act(then, m.id) : m.options ? askWhich(ctx, m.options, then, 'Which one?', all) : null;
+    };
+    switch (c.kind) {
+      case 'nothing': return say('Okay.');
+      case 'list': busier(); return say(list(sessions, all));
+      case 'video': {
+        const v = video.start(c);
+        return say(v ? c.day || c.part ? `Here is ${v}.` : 'Here is the latest video.' : c.day || c.part ? 'I have no such video.' : 'There is no video yet.');
+      }
+      case 'page': return video.open(c.page) ? say({ sessions: 'Here are your sessions.', today: "Here are today's videos.", past: 'Here are the videos of the days before.' }[c.page], { page: true }) : say('There is no screen to show that on.');
+      case 'select': {
+        const r = byName(c.name, { kind: 'select' });
+        if (r) return r;
+        if (c.sure) return askWhich(ctx, [...all.keys()], { kind: 'select' }, `I have no session called ${toSpeech(c.name, wake).replace(/\.$/, '')}. Did you mean`, all);
+        return prompt(c.text);
+      }
+      case 'resume': {
+        const running = match(c.name, all);
+        if (running.id) { choose(running.id); return say(`${cap(all.get(running.id))} is already open. Switched to it.`); }
+        const past = claude.past(new Set(all.keys())), old = names(past), m = match(c.name, old);
+        if (m.id) return act({ kind: 'resume', past }, m.id);
+        if (m.options) return askWhich(ctx, m.options.slice(0, 4), { kind: 'resume', past }, 'Which one?', old);
+        return c.sure ? say('I found no past session with that name.') : prompt(c.text);
+      }
+      case 'status': {
+        busier();
+        if (!c.name) return withCurrent(s => say(describe(s, all.get(s.id))));
+        return byName(c.name, { kind: 'status' }) || prompt(c.text);
+      }
+      case 'read': case 'full': return withCurrent(async s => {
+        const r = await read(s);
+        if (!r.speech && !r.ask) return say(`${cap(all.get(s.id))} has not said anything yet.`);
+        return readOut(s, r);
+      });
+      case 'stop': return withCurrent(s => halt(s));
+      case 'ask': {
+        const to = addressed(c, sessions, all), then = { kind: 'prompt', text: to.text, you: ctx.you };
+        return to.id ? act(then, to.id) : to.options ? askWhich(ctx, to.options, then, 'Which one?', all) : prompt(c.text);
+      }
+      default: return prompt(c.text);
+    }
+
+    function readOut(s, r) {
+      if (key.startsWith('app:')) { if (r.ask) asks(key, r.ask); return say([r.speech, r.ask && `${r.ask.text} Wake me, then say yes or no.`].filter(Boolean).join(' ')); }
+      announce('finished', { origin: ctx.origin, aloud: true, ...r });
+      return say(`Reading out what ${all.get(s.id)} said.`, { silent: true, page: true });
+    }
+    function prompt(words) {
+      const lone = stray(words);                       // not worth a turn, unless Claude asked
+      return withCurrent(async s => {
+        // A yes, and a question that waits for one, but not from here: too late, or the service was started anew. As a prompt it would allow nothing. The user hears the question again
+        const r = YES.test(words) && await read(s);
+        if (r?.ask) return readOut(s, { ...r, speech: '' });
+        if (!lone || questions.get(s.id) > now() - ASKED_MS) return deliver(s, words, ctx);
+        const speech = `I only heard the word ${toSpeech(lone, wake).replace(/\.$/, '')}, so nothing was sent.`;
+        scene('huh'); begin(ctx.you, 'unclear', { ...ctx, text: speech }); return say(speech);
+      }, { kind: 'prompt', text: words, you: ctx.you });
+    }
+    // Runs fn on the current session, or asks which one. It never picks one of several by itself.
+    function withCurrent(fn, then) {
+      const s = current(sessions) || (!selected && sessions.length === 1 ? sessions[0] : null);
+      if (s) { choose(s.id); return fn(s); }
+      const lead = selected ? 'The session you were using has ended. Which one now?' : 'Which session?';
+      return askWhich(ctx, [...all.keys()], then || { kind: 'select' }, lead, all);
+    }
+    function act(then, id) {
+      if (then.kind === 'resume') return reopen(then.past.find(p => p.id === id), names(then.past).get(id), ctx);
+      const s = sessions.find(x => x.id === id);
+      if (!s) return say('That session has ended, so nothing was sent.');
+      if (then.kind === 'status') return say(describe(s, all.get(id)));
+      choose(id);
+      return then.kind === 'prompt' ? deliver(s, then.text, { ...ctx, you: then.you }) : say(`Switched to ${all.get(id)}.${claude.guarded(s) ? '' : ' Status only: its voice guard is not running.'}`);
+    }
+  }
+
+  // ---- What can be done with a session, by voice or with a finger ----
+  function agree(key, s, ctx) {
+    const { sure, turn } = checks.get(key);
+    if (!s) { checks.delete(key); const speech = 'That session has ended, so nothing was done.'; set(turn, 'failed', speech); return say(speech); }
+    scene('go'); return deliver(s, 'Yes, go ahead with exactly what you just asked me.', { ...ctx, turn }, sure);
+  }
+  const closed = session => [...checks].filter(([key, c]) => c.session === session && checks.delete(key)).length;      // its question, on every Echo that was asked
+  const refuse = session => { const asked2 = turns.filter(t => checkOf(t)?.session === session); closed(session); for (const t of asked2) set(t, 'no'); scene('phew'); };
+  const drop = id => { for (const h of held.get(id) || []) set(h.turn, 'no'); held.delete(id); };      // the user does not want them any more
+  function halt(s) {
+    const name = names(live().sessions).get(s.id);
+    if (!claude.guarded(s)) return say(`I can only give you the status of ${name}.`);
+    drop(s.id);
+    if (s.reg?.status !== 'busy') return say(`${cap(name)} is not working on anything.`);
+    return claude.stop(s).then(async r => {
+      if (r === 'not-tmux') return say(`I can't stop ${name} from here. Its terminal has to be stopped at the PC.`);
+      if (r !== 'delivered') return say(`I could not stop ${name}. Check the PC.`);
+      for (let i = 0; i < 8 && claude.status(s) === 'busy'; i++) await wait(400);
+      if (claude.status(s) === 'busy') return say(`I asked ${name} to stop, but it is still working.`);
+      set(turnOf(asked.get(s.id)?.id), 'no'); answered(s.id); scene('stop');
+      return say(`Stopped ${name}.`);
+    });
+  }
+  // All it said last, and the question that still waits for the user's yes
+  async function read(s) {
+    const name = cap(names(live().sessions).get(s.id)), last = await claude.lastAnswer(s), a = await answer(last, wake);
+    const sure = enabled() && control.mode === 'act' && !asked.has(s.id) && ready(claude.status(s)) ? needs(last) : [];
+    if (!a.full) return { speech: '' };
+    return { speech: `${s.reg?.status === 'busy' ? `${name} is still working. So far: ` : ''}${sure.length ? a.body : a.full}`, ...(sure.length ? { turn: turns.findLast(t => t.session === s.id && t.asks), ask: { session: s.id, sure, text: a.ask, shown: a.ask } } : {}) };
+  }
+  // A question that waits for the user's yes. The hook must follow the session, or a later turn there could not end it. Its id goes to the Show, so that a tap can only answer the one the user had in front of the user
+  function asks(key, { session, sure, text, turn }) { claude.follow(session); const n = randomBytes(4).toString('hex'); checks.set(key, { n, session, sure, turn, ask: text, until: now() + CHECK_MS }); if (turn) set(turn, 'ask'); return n; }
+
+  function describe(s, name) {
+    const st = s.reg?.status, last = parts(toSpeech(s.doing || '', wake), 160)[0];
+    const doing = st === 'waiting' ? 'is waiting for you at the PC' : st === 'busy' ? `is ${DOING[s.tool] || 'working'}` : st === 'shell' ? 'is idle, with a job still running in the background' : 'is idle';
+    return `${cap(name)} ${doing}.${last ? ` The last thing you asked it: ${last}` : ''}`;
+  }
+  function list(sessions, all) {
+    if (!sessions.length) return 'No sessions are running.';
+    const word = s => ({ waiting: 'waiting for you at the PC', busy: 'working', shell: 'idle with a background job' })[s.reg?.status] || (s.state === 'finished' ? 'finished' : 'idle');
+    return `${sessions.length === 1 ? 'One session' : `${sessions.length} sessions`}. ${sessions.map(s => `${cap(all.get(s.id))} is ${word(s)}.`).join(' ')}${sessions.length > 1 && current(sessions) ? ` You are on ${all.get(current(sessions).id)}.` : ''}`;
+  }
+
+  // ---- The Show: the sessions there, and the user's finger ----
+  // A tap goes the way of a spoken request, so voice must be on and every rule for a prompt holds. What the Show sends is not
+  // trusted: only these words, only a session that is there, and a yes only to the very question the user had in front of the user
+  function onTap({ do: what, id, n, age }) {
+    if (!(age >= 0 && age < REQUEST_MS)) return log('tap refused: old');
+    if (what === 'hush') return publish('announce', { kind: 'hush' });      // the user's finger took the words away: the voice stops too
+    if (what === 'pause') return hold(age);
+    if (what === 'look' || what === 'closed') {
+      looked = now();
+      if (what === 'closed') { const past = claude.past(new Set(live().sessions.map(s => s.id))).slice(0, 24); ended = { past, names: names(past) }; endedAt = now(); }
+      drawBoard(); return readUp();
+    }
+    const tap = `${what} ${id} ${n}`;
+    if (tap === lastTap && now() - tapAt < 1500) return;              // a finger that trembled
+    lastTap = tap; tapAt = looked = now();
+    queue = queue.then(async () => {
+      let r;
+      try { r = !enabled() ? say('Voice is off, so nothing was done.') : await tapped(what, id, n); }
+      catch (err) { log(`tap failed: ${err.message}`); r = say('Something went wrong on the PC. Look there before you try again.'); }
+      flash = { n: now(), text: r.speech }; note(null, r.speech); state(); drawBoard();
+    });
+    return queue;
+  }
+  async function tapped(what, id, n) {
+    const { fresh, sessions } = live(), origin = { key: config.show || place || 'show' }, ctx = { origin, request: null };
+    if (!fresh) { const speech = 'I found no Claude Code sessions folder on the PC, so nothing was done.'; if (what === 'resend') show(null, speech, undefined, undefined, n); return say(speech); }
+    if (what === 'yes' || what === 'no') {
+      const [key, c] = [...checks].find(([, c]) => c.n === n && c.until > now() && (!id || c.session === id)) || [];
+      if (!c) return say('That question is no longer open, so nothing was done.');
+      if (what === 'no') refuse(c.session);
+      const r = what === 'no' ? say('Okay, that was not done.') : await agree(key, sessions.find(s => s.id === c.session), { ...ctx, origin: { key } });
+      show(null, id ? null : r.speech, null);                          // the question goes; asked over everything else, answered there too
+      return r;
+    }
+    if (what === 'open' && sessions.some(s => s.id === id)) { choose(id); return say(`${cap(names(sessions).get(id))} is already open. What you say next goes there.`); }
+    if (what === 'open') { const p = ended?.past.find(p => p.id === id); return p ? reopen(p, ended.names.get(id), ctx) : say('That one is not on the list any more, so nothing was done.'); }
+    if (what === 'resend') return resend(n, sessions, ctx);
+    const s = sessions.find(s => s.id === id), name = names(sessions).get(id);
+    if (!s) return say('That session has ended, so nothing was done.');
+    if (!can(s).includes(what)) return say(`${cap(name)} has moved on, so nothing was done.`);
+    if (TAPS[what]) { choose(id); return deliver(s, TAPS[what], { ...ctx, you: TAPPED[what], tap: TAPPED[what] }); }
+    switch (what) {
+      case 'choose': choose(id); return say(`What you say next goes to ${name}.`);
+      case 'stop': return halt(s);
+      case 'drop': { const n = held.get(id)?.length; drop(id); return say(`Dropped your ${n > 1 ? `${n} requests` : 'request'} to ${name}.`); }
+      case 'tell': {
+        if (follows.delete(id)) claude.unfollow(id); else { follows.set(id, origin); claude.follow(id); }
+        keep(); return say(follows.has(id) ? `I'll tell you when ${name} is done or needs you.${speaks('finished') ? '' : ' Announcements are off now, so you will not hear it.'}` : `I'll keep quiet about ${name}.`);
+      }
+      case 'read': {
+        choose(id);
+        const r = await read(s);
+        if (!enabled()) return say('Voice is off, so nothing was read out.');
+        announce('finished', { origin, aloud: true, ...r, speech: r.speech || (r.ask ? '' : `${cap(name)} has not said anything yet.`) });
+        return say(`Reading out what ${name} said.`);
+      }
+    }
+  }
+  // The user's words that came too late, after all: to the session they were for, and once
+  function resend(n, sessions, ctx) {
+    sweep();
+    const t = Number.isInteger(n) && turns.find(t => t.n === n && t.state === 'late');
+    if (!t) return say('That request is not there any more, so nothing was sent.');
+    const { id, named, text } = t.late, s = sessions.find(s => s.id === id) || (named ? null : usualOne(sessions) || current(sessions));      // one the user named is not replaced by another
+    if (!s) { const speech = id ? 'That session has ended, so nothing was sent.' : 'I do not know which session that was for, so nothing was sent.'; set(t, 'failed', speech); return say(speech); }
+    for (const o of turns) if (o !== t && isOpen(o)) o.crowd = t.crowd = true;
+    choose(s.id); return deliver(s, text, { ...ctx, turn: t });
+  }
+  // yes: only where the whole question fits beside the button. A longer one is read out, and then stands there in full
+  const waitsFor = id => [...checks.values()].find(c => c.session === id && c.until > now());
+  function can(s) {
+    if (!claude.guarded(s)) return ['read'];
+    const st = s.reg?.status, free = ready(st) && !asked.has(s.id) && !held.has(s.id);
+    return ['choose', 'read', ...(free ? Object.keys(TAPS) : []), 'stop', 'drop', 'tell', 'yes', 'no'].filter(a => ({ choose: selected !== s.id, stop: st === 'busy', drop: held.has(s.id),
+      tell: !control?.everySession && !asked.has(s.id) && !held.has(s.id) && !waitsFor(s.id), yes: waitsFor(s.id)?.ask.length <= 220, no: !!waitsFor(s.id) })[a] ?? true);      // the hook must follow a session that answers the user
+  }
+  const cut = (t, most) => t.length > most ? `${t.slice(0, most - 1).trimEnd()}\u2026` : t;
+  const onBoard = name => cap(name).replace(/ from (\w{3})\w* (\d+)\b/, ', $2 $1');           // "Nightly build, 29 Dec": the day must be readable
+  function drawBoard() {
+    const { sessions } = live(), all = names(sessions), looks = now() - looked < LOOKS_MS, on = current(sessions)?.id;
+    const body = { voice: enabled(), note: flash, sessions: sessions.map(s => {
+      const st = s.reg?.status, c = waitsFor(s.id);
+      return { id: s.id, name: onBoard(all.get(s.id)), state: { waiting: 'waiting', busy: 'working', shell: 'background' }[st] || (s.state === 'finished' ? 'finished' : 'idle'),
+        doing: st === 'busy' ? DOING[s.tool] || '' : st === 'waiting' ? s.reg.waitingFor === 'permission prompt' ? 'wants permission' : 'has a question' : '', since: Math.round(s.since * 1000) || null,
+        asked: cut(toSpeech(s.doing || '', wake), 300), said: looks && told.get(s.id)?.text || '', model: String(s.model || ''), effort: String(s.effort || ''), used: s.ctxMax ? Math.round(s.ctx / s.ctxMax * 100) : null,
+        repo: String(s.repo || ''), branch: String(s.branch || ''), account: String(s.account || ''), chosen: s.id === on, yours: asked.has(s.id), held: cut(toSpeech((held.get(s.id) || []).map(h => h.text.replace(/[^.!?]$/, '$&.')).join(' '), wake), 200),
+        tell: !!control?.everySession || follows.has(s.id), ask: c ? { n: c.n, text: c.ask } : null, can: can(s) };
+    }), closed: ended && looks && now() - endedAt < LOOKS_MS ? ended.past.filter(p => !all.has(p.id)).map(p => ({ id: p.id, name: onBoard(ended.names.get(p.id)), at: Math.round(p.at) || null, repo: p.repo })) : null };
+    const text = JSON.stringify(body);
+    if (text === lastBoard && now() - boardAt < 30_000) return;
+    lastBoard = text; boardAt = now(); board(body);
+  }
+  // What each session said last, while the user looks: it is read from the transcript and cleaned like everything spoken
+  async function readUp() {
+    if (telling || now() - looked > LOOKS_MS) return;
+    telling = true;
+    for (const s of live().sessions) {
+      const was = told.get(s.id), mark = `${s.since} ${s.reg?.status}`;
+      if (was?.mark === mark && (s.reg?.status !== 'busy' || now() - was.at < 15_000)) continue;
+      try {
+        const last = await claude.lastAnswer(s), same = was?.last === last;
+        told.set(s.id, { mark, at: now(), last, text: same ? was.text : last ? cut((await answer(last, wake)).full, 1500) : '' });
+        if (!same) drawBoard();
+      } catch (err) { told.set(s.id, { ...was, mark, at: now() }); log(`an answer could not be read: ${err.code || err.name}`); }
+    }
+    telling = false;
+  }
+
+  // ---- Prompts ----
+  async function deliver(s, text, ctx, sure) {
+    const turn = ctx.turn || (sure ? null : begin(ctx.you ?? text, 'heard', ctx, text));      // a yes goes on with the turn of its question
+    const not = (speech, more) => { if (!sure) set(turn, 'failed', speech); return say(speech, more); };
+    if (turn) turn.session = s.id;
+    if (!sure) { set(turn, 'heard'); ctx = { ...ctx, turn }; }
+    const name = names(live().sessions).get(s.id) || 'that session', status = claude.status(s);
+    if (!claude.guarded(s)) return not(`I can only give you the status of ${name}, because its voice guard is not running. Nothing was sent.`, { code: 'unguarded' });
+    if (status === 'waiting') return not(`${cap(name)} is waiting for you at the PC, and I can't answer that by voice. Nothing was sent.`, { code: 'waiting' });
+    if (asked.has(s.id) || !ready(status) || held.has(s.id)) {
+      if (sure) return say(`${cap(name)} is busy with something else, so your yes was not sent.`);      // kept for later it could be the answer to another question
+      const line = held.get(s.id) || [];
+      if (line.length >= LINE) return not(`${LINE} requests already wait for ${name}. This one was not sent.`, { code: 'full' });
+      held.set(s.id, [...line, { ...ctx, text, at: now() }]); set(turn, 'wait');
+      return say(line.length ? `${cap(name)} is still busy. That is number ${line.length + 1} in line.` : `${cap(name)} is busy. I'll pass that on when it finishes.`, { pending: true });
+    }
+    const sent = await push(s, text, { ...ctx, sure });
+    if (sent === 'no') return not(`I could not reach ${name}, so nothing was sent.`, { code: 'unreachable' });
+    const lead = sent === 'seen' ? `Sent to ${name}.` : sent === 'held' ? `${cap(name)} asks at the PC whether it may take what you said. Say yes there.` : `I sent that to ${name}, but it has not confirmed yet.`;
+    const usual = sent === 'seen' && usualOne(live().sessions)?.id === s.id;
+    return speaks('finished') ? usual ? say(ON_IT[onIts++ % ON_IT.length], { pending: true, shown: lead }) : say(lead, { pending: true }) : say(`${lead} Announcements are off, so ask me to read the answer.`, { pending: true });
+  }
+  const answered = id => { asked.delete(id); claude.unsure(id); keep(); };      // however it ended: the user's yes went with that prompt only
+  const movedOn = id => {
+    questions.delete(id); for (const r of readings.values()) if (r.ask?.session === id) r.ask = null;
+    if (closed(id)) show(null, null, null); for (const t of turns) if (t.state === 'ask' && !checkOf(t)) set(t, 'done');
+  };      // a yes is to the last thing it asked
+  // The guard's record goes down before the prompt goes out, and comes back up only if it certainly was not sent.
+  async function push(s, text, ctx) {
+    try { return await pass(s, text, ctx); } catch (err) { set(ctx.turn, 'failed', 'Something went wrong on the PC.'); throw err; }
+  }
+  async function pass(s, text, { origin, request, sure, turn }) {
+    const id = randomBytes(8).toString('hex');
+    claude.follow(s.id); const was = claude.mark(s, { id, mode: control.mode, sentAt: now(), sure });
+    movedOn(s.id); if (turn) { turn.prompt = id; turn.asks = false; set(turn, 'heard', ''); }
+    asked.set(s.id, { id, origin, request, at: now(), seen: false, was, sure: !!sure }); follows.set(s.id, origin); keep();
+    log(`prompt ${id} to ${s.id.slice(0, 8)}, ${text.length} characters, ${control.mode}`);
+    const seen = new Promise(r => waiters.set(id, r)).then(() => 'seen');
+    const failed = claude.send(s, `[Talk It Done voice ${id}] ${text}`).then(r => { log(`prompt ${id}: ${r}`); return asked.get(s.id)?.seen ? new Promise(() => {}) : NOT_SENT.has(r) ? 'no' : r === 'held' ? 'held' : new Promise(() => {}); });
+    const r = await Promise.race([seen, failed, wait(SEEN_MS).then(() => 'unsure')]);
+    waiters.delete(id);
+    if (r === 'no') { claude.unmark(s, id, was); asked.delete(s.id); keep(); set(turn, 'failed', `I could not reach ${names(live().sessions).get(s.id) || 'that session'}, so nothing was sent.`); }
+    return r;
+  }
+
+  function reopen(p, name, { origin }) {
+    if (!p) return say('I found no past session with that name.');
+    if (opening.has(p.id)) return say(`${cap(name)} is already opening.`);
+    opening.set(p.id, { origin, name, at: now() }); follows.set(p.id, origin); choose(p.id);
+    claude.follow(p.id);
+    claude.resume(p).then(ok => { if (!ok && opening.delete(p.id)) announce('error', { origin, speech: `${cap(name)} did not open. Check the PC.` }); });
+    return say(`Reopening ${name}, in normal permission mode. I'll tell you when it is ready.`);
+  }
+
+  // ---- What Claude Code reports ----
+  async function onEvent(e) {
+    finishing.set(e.session, (finishing.get(e.session) || 0) + 1);
+    try { await report(e); } finally { finishing.set(e.session, finishing.get(e.session) - 1); }
+  }
+  async function report(e) {
+    if (e.type === 'seen') {
+      const a = asked.get(e.session);
+      if (a?.id === e.id) { a.seen = true; keep(); const t = turnOf(e.id); if (t?.state === 'heard') set(t, 'work'); }
+      return waiters.get(e.id)?.();
+    }
+    const find = () => live().sessions.find(x => x.id === e.session);
+    let s = find();
+    if (!s) return;
+    if (e.type === 'asks') return void wants.set(e.session, e.tool);
+    if (e.type === 'stop') {
+      // Another Stop hook may send the turn back to work: then this was not the end, and the next stop is. They can take a
+      // while. Nothing heard for 30 seconds: better an answer too early than none
+      let back = null;
+      for (let i = 0; back === null && i < 30; i++) {
+        await wait(i ? 1000 : 900);
+        s = find() || s;
+        back = claude.status(s) === 'busy' && claude.turnedBack(s, e.at);
+      }
+      if (back) { carried.set(e.session, e.text); return; }
+    }
+    const first = carried.get(e.session) || '', name = cap(names(live().sessions).get(e.session) || 'a session');
+    carried.delete(e.session);
+    const a = asked.get(e.session), mine = a && a.id === e.id ? a : null;
+    movedOn(e.session);
+    if (mine) { if (selected === e.session) used = now(); answered(e.session); }      // the user has half an hour to answer it, however long it took
+    const turn = turnOf(e.id)?.state === 'no' ? undefined : turnOf(e.id);      // stopped by the user: nothing more to say about it
+    if (!mine && !follows.has(e.session) && !control?.everySession) return;
+    if (now() - e.at > STALE_EVENT_MS) { if (turn) set(turn, e.type === 'error' ? 'failed' : 'done', e.type === 'error' ? '' : (await answer(e.text, wake)).full); return; }                        // too long ago to be news
+    const to = { request: mine?.request || null, origin: mine?.origin || follows.get(e.session) || null };
+    if (e.type === 'error') {
+      const speech = `${name} hit an error${/rate|limit|overload/i.test(e.error) ? ', a usage limit,' : ''} and stopped.`; set(turn, 'failed', speech);
+      if (enabled()) { await wait(scene('or')); } announce('error', { ...to, speech: about(turn) + speech });
+    }
+    else {
+      // Sent back to work it mostly writes the answer again. A few words instead, such as "the status is there now", go after the first one
+      const b = await answer(first, wake), a = await answer(e.text, wake);
+      const body = again(b.full, a.full) ? a.body : `${b.body} ${a.body}`.trim(), ask = a.ask || b.ask, full = `${body} ${ask}`.trim();
+      // Its yes has to come from the Echo that asked, after the wake word. That word is never said here: the Echo would hear it
+      // A turn that the user did not ask for by voice can end with one too: a job that finished later, a message from another session. The user hears it, so the user's yes counts
+      const sure = control?.mode === 'act' && (mine || follows.has(e.session) && !asked.has(e.session)) ? needs(`${e.text}\n${first}`) : [], kind = sure.length && !speaks('finished') ? 'waiting' : 'finished';
+      const back = parts(full, PIECE).at(-1)?.includes('?');      // it ends with a question to the user
+      if (back) questions.set(e.session, now());
+      // A piece of work is done: she cheers first, and then says what came of it
+      // Its text is there at once, but it counts as answered when it is spoken, or will not be
+      if (turn) { turn.text = cut(full || 'It finished without a written answer.', 1500); turn.asks = sure.length > 0; }
+      const work = mine && !sure.length && !back && (mine.sure || now() - mine.at > WORK_MS);
+      if (work && enabled()) { await wait(scene('king')); } else if (mine && !sure.length && back) scene('ask');
+      // e.id: the turn is under something the user said, if only by a job that finished later. Of a turn the user typed the user hears the beginning
+      const said = sure.length ? e.id ? body : parts(body, 350)[0] || '' : e.id ? full : a.short;
+      // The usual session answers without its name. Whatever else has an answer says who it is
+      const which = about(turn), spoken = announce(kind, { ...to, turn, speech: mine ? `${which || (usualOne(live().sessions)?.id === e.session ? '' : `${name}. `)}${said || (sure.length ? '' : 'It finished without a written answer.')}`.trim() : `${which || `${name} finished. `}${said}`.trim(),
+        ...(sure.length ? { ask: { session: e.session, sure, text: ask, shown: `${name}. ${ask}` } } : {}) });
+      if (turn && !spoken) set(turn, 'done');
+    }
+    state();
+  }
+
+  const fail = (t, speech) => { const which = about(t); set(t, 'failed', speech); return which + speech; };
+  async function tick() {
+    // With Home Assistant out of reach the hook's events stay on disk, so an answer that is ready is not lost
+    if (heard()) for (const e of claude.events()) onEvent(e).catch(err => log(`event failed: ${err.message}`));
+    const { fresh, sessions } = live();
+    if (fresh) {
+      const all = names(sessions), byId = new Map(sessions.map(s => [s.id, s])), known = before.size > 0;
+      for (const s of sessions) {
+        const st = s.reg?.status, a = asked.get(s.id);
+        if (st === 'waiting' && before.has(s.id) && before.get(s.id) !== 'waiting' && (follows.has(s.id) || control?.everySession)) {
+          const want = s.reg.waitingFor === 'permission prompt' ? ` It wants to ${WANTS[wants.get(s.id)] || 'do something that needs your approval'}.` : ' It has a question.';
+          wants.delete(s.id); scene('knock');
+          announce('waiting', { request: a?.request || null, origin: a?.origin || follows.get(s.id) || null, speech: `${cap(all.get(s.id))} is waiting for you at the PC.${want}` });
+          if (a) { a.request = null; keep(); }                        // whoever was waiting for the answer has been told
+        }
+        if (known && !before.has(s.id)) scene('hello');
+        before.set(s.id, st);
+        if (a && (st === 'busy' || !heard() || finishing.get(s.id))) a.idle = 0;
+        if (a && !a.seen && ready(st) && now() - a.at > LOST_MS) {
+          claude.unmark(s, a.id, a.was); asked.delete(s.id); keep();
+          announce('error', { request: a.request, origin: a.origin, speech: fail(turnOf(a.id), `${cap(all.get(s.id))} never took your last request. Please ask again.`) });
+        } else if (a?.seen && ready(st) && heard() && !finishing.get(s.id)) {
+          a.idle ||= now();
+          if (now() - a.idle > CUT_MS) { answered(s.id); announce('error', { request: a.request, origin: a.origin, speech: fail(turnOf(a.id), `${cap(all.get(s.id))} was stopped before it answered.`) }); }
+        } else if (a && !a.told && now() - a.at > PROGRESS_MS && st === 'busy') { a.told = true; scene('patience'); announce('progress', { origin: a.origin, speech: `${cap(all.get(s.id))} is still working on it.` }); }
+      }
+      for (const [id, a] of asked) {                                  // gone for a few looks in a row: it closed
+        if (byId.has(id)) { missing.delete(id); continue; }
+        missing.set(id, (missing.get(id) || 0) + 1);
+        if (missing.get(id) < 4) continue;
+        missing.delete(id); for (const h of held.get(id) || []) set(h.turn, 'failed', 'The session closed, so this was not sent.'); held.delete(id); answered(id);
+        announce('error', { request: a.request, origin: a.origin, speech: fail(turnOf(a.id), 'The session closed before it answered.') });
+      }
+      for (const [id, line] of held) {
+        const s = byId.get(id), h = line[0], left = l => l.length ? held.set(id, l) : held.delete(id);
+        const old = line.filter(x => !s || now() - x.at > HOLD_MS);
+        if (old.length) {
+          left(line.filter(x => !old.includes(x))); for (const x of old) set(x.turn, 'failed', s ? 'It waited half an hour, so it was dropped.' : 'The session closed, so this was not sent.');
+          announce('error', { request: h.request, origin: h.origin, speech: `I dropped your ${old.length > 1 ? `${old.length} waiting requests` : 'waiting request'}${s ? ` for ${all.get(id)}` : ', because the session closed'}.` }); continue;
+        }
+        if (asked.has(id) || !ready(claude.status(s)) || !enabled()) continue;
+        left(line.slice(1));
+        if (!claude.guarded(s) || await push(s, h.text, h) === 'no') announce('error', { request: h.request, origin: h.origin, speech: fail(h.turn, `I could not reach ${all.get(id)}, so your waiting request was not sent.`) });
+      }
+      for (const [id, o] of opening) {
+        const s = byId.get(id);
+        if (s && claude.guarded(s) && ready(s.reg?.status)) { opening.delete(id); announce('ready', { origin: o.origin, speech: `${cap(o.name)} is ready.` }); }
+        else if (now() - o.at > 120_000) { opening.delete(id); announce('error', { origin: o.origin, speech: `${cap(o.name)} has not come up yet. Check the PC.` }); }
+      }
+      for (const m of [before, told]) for (const id of [...m.keys()]) if (!byId.has(id)) m.delete(id);
+      for (const id of [...follows.keys()]) if (!byId.has(id) && !opening.has(id) && !asked.has(id)) { follows.delete(id); keep(); }
+    }
+    look(); sweep(); drawTurns(); state(); drawBoard(); readUp();
+  }
+
+  // What the dashboard shows. Signed, never retained on the broker.
+  function state(force = false) {
+    const { fresh, sessions } = live(), all = names(sessions);
+    const body = { fresh, selected: (fresh ? current(sessions)?.id : all.has(selected) && selected) || null, mode: control?.mode || null, enabled: enabled(),
+      sessions: sessions.map(s => ({ id: s.id, name: all.get(s.id), state: ({ waiting: 'waiting at the PC', busy: 'working', shell: 'idle, background job' })[s.reg?.status] || (s.state === 'finished' ? 'finished' : 'idle'),
+        voice: claude.guarded(s) ? 'yes' : 'status only', held: held.has(s.id) })), recent };
+    const text = JSON.stringify(body);
+    if (!force && text === lastState) return;
+    lastState = text; publish('state', body);
+  }
+  return { onControl, onConnection, onRequest, onEar, onTap, onEvent, tick, state, health: () => ({ homeAssistant: heard(), voice: enabled(), quiet: quiet(), mode: control?.mode || null }) };
+}

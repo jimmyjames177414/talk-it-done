@@ -1,0 +1,28 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect Talk It Done to the PC",
+        "description": "On the PC, run `scripts/doctor --copy-secret` in the talk-it-done folder. It puts the secret on the clipboard.",
+        "data": { "secret": "Secret from the PC" }
+      }
+    },
+    "error": { "bad_secret": "That is not a Talk It Done secret. It has 64 characters, 0 to 9 and a to f." },
+    "abort": { "reconfigure_successful": "The secret was changed.", "single_instance_allowed": "Talk It Done is already set up." }
+  },
+  "entity": {
+    "button": { "test": { "name": "Test speaker" } },
+    "number": { "voice_minutes": { "name": "Voice stays on for" }, "pause": { "name": "A pause ends a request after" } },
+    "select": {
+      "mode": { "name": "Mode", "state": { "conversation": "Conversation only", "supervised": "Supervised", "act": "Acts without a yes" } },
+      "notifications": { "name": "Notifications", "state": { "all": "All", "finished": "Finished only", "attention": "Errors and approvals only", "silent": "Silent" } },
+      "session": { "name": "Session" },
+      "speaker": { "name": "Spare speaker", "state": { "none": "None" } },
+      "requests": { "name": "Request list", "state": { "none": "None" } }
+    },
+    "sensor": { "pc": { "name": "PC", "state": { "connected": "Connected", "offline": "Offline", "session_list_stale": "Connected, no list of sessions" } } },
+    "stt": { "ears": { "name": "Speech to text" } },
+    "switch": { "voice": { "name": "Voice" }, "voice_hours": { "name": "Voice by the clock" }, "quiet_hours": { "name": "Quiet hours" }, "every_session": { "name": "Announce every session" } },
+    "time": { "voice_from": { "name": "Voice from" }, "voice_to": { "name": "Voice to" }, "quiet_from": { "name": "Quiet from" }, "quiet_to": { "name": "Quiet to" } }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "talk-it-done",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Connects Home Assistant voice to running Claude Code sessions",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/main.mjs",
+    "test": "node --test ../test/*.test.mjs"
+  },
+  "dependencies": {
+    "mqtt": "^5.18.1"
+  }
+}

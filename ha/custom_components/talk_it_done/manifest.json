@@ -1,0 +1,14 @@
+{
+  "domain": "talk_it_done",
+  "name": "Talk It Done",
+  "after_dependencies": ["assist_pipeline", "assist_satellite", "event", "notify", "todo"],
+  "codeowners": [],
+  "config_flow": true,
+  "dependencies": ["conversation", "mqtt"],
+  "documentation": "https://www.home-assistant.io/integrations/mqtt",
+  "integration_type": "service",
+  "iot_class": "local_push",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "1.0.0"
+}

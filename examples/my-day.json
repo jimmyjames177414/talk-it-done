@@ -1,0 +1,9 @@
+{
+  "$schema": "../my-day.schema.json",
+  "openTasks": 5,
+  "pullRequests": 2,
+  "reviews": 1,
+  "hoursLeft": 12.5,
+  "sprint": { "day": 6, "of": 10 },
+  "meetings": ["10:00", "15:30"]
+}

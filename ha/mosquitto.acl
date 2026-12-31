@@ -1,0 +1,22 @@
+# Who may use which topic on the broker. Skip it on Home Assistant OS: the official Mosquitto app 7.1.3 ignores it.
+# Mosquitto reads it through `acl_file`; docs/home-assistant-setup.md, "The access list".
+# With an access list, a login that is not listed here can do nothing. So every device login you already have needs a block
+# like the last one, or it stops working.
+
+# The PC. It can use Talk It Done's topics and nothing else in the house.
+user talkitdone
+topic read talkitdone/request
+topic read talkitdone/control
+topic read talkitdone/ear
+topic write talkitdone/reply
+topic write talkitdone/announce
+topic write talkitdone/state
+topic write talkitdone/online
+
+# Home Assistant itself. Use the login its MQTT integration has.
+user homeassistant
+topic readwrite #
+
+# Other apps on Home Assistant OS that use its broker
+user addons
+topic readwrite #

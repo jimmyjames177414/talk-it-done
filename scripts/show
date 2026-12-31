@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+d="$(dirname "$(readlink -f "$0")")"
+case "${1:-}" in -h | --help) sed -n '/^\/\//!q; s/^\/\/ \{0,1\}//p' "$d/show.mjs"; exit ;; esac
+exec node "$d/show.mjs" "$@"

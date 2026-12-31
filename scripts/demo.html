@@ -1,0 +1,62 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Talk It Done: a try-out</title><style>
+body{margin:0;min-height:100vh;background:#15171f;color:#e9e6dc;font:17px/1.5 system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;gap:22px;padding:28px 12px;box-sizing:border-box}
+h1{font-size:26px;margin:0}p{margin:0;max-width:960px;text-align:center;color:#b9b5a8}#show{padding:26px 34px;border-radius:30px;background:#26282f;box-shadow:0 18px 50px #0008}
+iframe{display:block;width:960px;height:455px;border:0;border-radius:6px;background:#000}#ways{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;max-width:960px}
+button{font:inherit;color:inherit;background:#31343f;border:1px solid #4a4e5d;border-radius:10px;padding:9px 16px;cursor:pointer}button:hover{background:#3d414f}button:focus-visible{outline:3px solid #ffd37a}button[aria-pressed=true]{background:#ffd37a;color:#17130a}#says{min-height:26px}
+@media(max-height:760px){body{gap:12px;padding-top:12px}h1{display:none}}body.bare{padding:0;gap:0;background:#000}body.bare>:not(#show){display:none}body.bare #show{padding:0;border-radius:0}</style></head><body>
+<h1>Talk It Done</h1><p>What stands on the Echo Show. Sessions, numbers and answers are made up, and nothing is sent anywhere. Swipe with the mouse, or tap.</p>
+<div id="ways"></div><p id="says" aria-live="polite"></p><div id="show"><iframe id="page" title="The page on the Echo Show"></iframe></div>
+<script>
+// Plays the PC: it calls the page's functions as service/src/screen.mjs does, and asks it with poll() what was tapped.
+// In the address: ?who=line, ?do=ask (one of WAYS, at once), ?bare=1 (the page alone, for pictures)
+const NUMBERS={{numbers}},FILMS={{films}},ALL={{assistants}},Q=new URLSearchParams(location.search),F=document.getElementById('page'),says=t=>{document.getElementById('says').textContent=t};
+const ID=i=>`${String(i).padStart(8,i<10?i:0)}-0000-4000-8000-000000000000`,MIN=60000;let who=ALL.some(a=>a.id===Q.get('who'))?Q.get('who'):ALL[0].id,run=0,n=0,list=[],chosen=1,note=null,open=null,bare=false,nobody=false,many=false,plain=false,pick='ginger';
+const page=()=>F.contentWindow,wait=ms=>new Promise(r=>setTimeout(r,ms)),local=location.protocol==='file:';
+const S=[[1,'Website','working','running a command',6,'Make the menu work on a phone','The menu opens now on small screens. I am checking it in three sizes.','website','menu'],
+ [2,'Garden planner','waiting','wants permission',2,'Add the beds for the spring','I would like to run the import once with your list of plants.','garden','main'],
+ [3,'Photo album','idle','',34,'Sort the pictures of the summer by day','All 412 pictures have a day now. Nine had none, and lie in a folder of their own.','photos','main'],
+ [4,'Recipe book','background','',51,'Try all links','Two links are dead. The rest of the check still runs.','recipes','links']];
+// So many more for a full pasture: name, state, what it does, minutes
+const MORE=[['Invoice letters','working','writing a file',3],['Bird list','working','reading a page',9],['Train times','background','',14],['Choir plan','working','running the tests',21],['Bike repair','waiting','wants permission',1],['Map of the woods','working','thinking',5],
+ ['Old letters','working','reading a file',17],['Weather page','background','',33],['Book club','working','writing a file',8],['Bread times','working','running a command',12],['Quiz night','working','thinking',2]].map(([name,state,doing,min],k)=>[k+20,name,state,doing,min,'Go on with it','I am on it.',name.toLowerCase().replaceAll(' ','-'),'main']);
+const now=()=>[...S,...many?MORE:[]].map(s=>nobody&&s[2]==='waiting'?[s[0],s[1],'idle','',...s.slice(4)]:s);
+const can=(id,st)=>['choose','read',...(['idle','background'].includes(st)?['go','where','need']:[]),...(st==='working'?['stop']:[]),'tell'].filter(a=>a!=='choose'||id!==chosen);
+const board=()=>page().sessions({voice:true,note,sessions:now().map(([i,name,state,doing,min,asked,said,repo,branch])=>({id:ID(i),name,state,doing,since:Date.now()-min*MIN,asked,said,model:'Opus 5.6',effort:'medium',used:null,repo,branch,account:'',chosen:i===chosen,yours:false,held:'',tell:i===3,ask:null,can:can(i,state)})),
+ closed:[{id:ID(7),name:'Birthday card',at:Date.now()-26*60*MIN,repo:'cards'},{id:ID(8),name:'Tax folder',at:Date.now()-50*60*MIN,repo:'papers'}]});
+const T=(a,k,task,minutes,state='works')=>({id:`a${a}${k}`,task,minutes,state});
+const agents=()=>page().agents({agents:4,sessions:4,about:false,says:'Four agents for two sessions: tests, a page and more.',list:[{id:'s1',state:'works',agents:[T(1,1,'Test the menu',6),T(1,2,'Review the page',4),T(1,3,'Find old links',2,'waits')]},{id:'s2',state:'needs',agents:[]},{id:'s3',state:'rests',agents:[]},{id:'s4',state:'works',agents:[T(4,1,'Check the links',12)]}]});
+const today=()=>({...(bare?{}:NUMBERS),waiting:String(now().filter(s=>s[2]==='waiting').length),at:new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}),offset:-new Date().getTimezoneOffset()});
+// The home of Just Rachel: her films, and the colour of the cows. As on the Show, ginger stands in for a colour whose three loops are not all there
+const cows=()=>{const w=page();if(who!=='rachel')return;const want=pick==='daily'?FILMS.today:pick,has=c=>['day','evening','night'].every(l=>FILMS.home.some(f=>f.name===l+c)),coat=has(want)?want:'ginger';w.films(plain?[]:FILMS.acts);w.cow({pick,want,coat});w.loops(plain?[]:FILMS.home.filter(f=>f.name.endsWith(coat)))};
+const feed=()=>{page().numbers(today());board();agents();page().turns(list);cows()};
+const turn=(you,word)=>{const t={n:++n,you,word,state:'heard',text:'',check:null,at:Date.now()};list=[...list,t].slice(-6);return t},tell=(t,state,text,check=null)=>{Object.assign(t,{state,check},text===undefined?{}:{text});page().turns(list)};
+async function speak(t,text,mine){const sec=Math.max(3,text.length/14);tell(t,'speaking',text);page().mood('speaking',false);page().say(t.you,text,sec+4,sec,t.n);await wait(sec*1000);if(mine!==run)return;page().mood('resting',false);tell(t,'done')}
+async function hear(you,word,mine){page().home();await wait(300);page().mood('listening',false);says(`You say: "Computer, ${you[0].toLowerCase()}${you.slice(1)}"`);await wait(2400);if(mine!==run)return;page().mood('thinking',false);const t=turn(you,word);tell(t,'heard');await wait(900);if(mine!==run)return;tell(t,'work');await wait(2200);return mine===run?t:null}
+const WAYS={
+ ask:['Ask something',async m=>{const t=await hear('What is left on the website?','website',m);if(t)await speak(t,'Two things: the contact page, and a last look at the menu on a phone.',m)}],
+ yes:['Something that needs your yes',async m=>{const t=await hear('Delete the old drafts','drafts',m);if(!t)return;open={t,id:'demo'+t.n};const q='Shall I delete the 14 old drafts? They cannot be brought back.';tell(t,'ask',q,open.id);page().mood('speaking',false);page().confirm(q,open.id);says('It waits. Hold Yes for a second, or tap No.')}],
+ two:['Two at once',async m=>{const a=await hear('Are the links still good?','links',m);if(!a)return;const b=await hear('How many pictures have no day?','pictures',m);if(!b)return;await speak(b,'About the pictures question: nine. They lie in a folder of their own.',m);if(m!==run)return;await wait(1500);if(m===run)await speak(a,'About the links question: all but two.',m)}],
+ late:['Heard too late',async m=>{page().home();const t=turn('Water the tomatoes tomorrow','tomatoes');tell(t,'late');page().mood('listening',false);await wait(600);page().mood('resting',false);says('It was not sent. "Send it" on the bubble sends it after all.')}],
+ sessions:['Sessions',async()=>page().openPage('sessions')],
+ agents:['Agents',async()=>{agents();page().openPage('agents');says('Four agents for two sessions. The lines split and come together as they come and go.')}],
+ stories:['Little stories',async m=>{if(who!=='line'){load('line');await wait(1800);if(m+1!==run)return}page().home();await wait(400);const of=page().playAll.of,all=of.list;of.list=()=>all().filter(s=>s.story);const n=page().playAll.start();of.list=all;says(n?`Line Rachel plays her ${n} little stories, one after another. A tap ends it.`:'This browser asks for less motion, so she stands still.')}],
+ numbers:['With and without numbers',async()=>{bare=!bare;page().home();page().numbers(today());says(bare?'No my-day.json: the page closes the gaps.':'With the numbers of examples/my-day.json.')}],
+ herd:['A full pasture',async()=>{many=!many;page().home();page().numbers(today());board();says(many?`${now().filter(s=>s[2]!=='idle').length} sessions at work or waiting. With Just Rachel each is a cow, from eight on they climb, and the ones with a bell wait for you.`:'')}],
+ films:['Without her films',async()=>{if(who!=='rachel'){load('rachel');await wait(1800)}plain=!plain;page().home();cows();says(plain?'Just Rachel before you download anything: her yard, and no cows.':'Her home is a film. These three come with the try-out, the rest is one download.')}],
+ nobody:['Nobody waits',async()=>{nobody=!nobody;page().home();page().numbers(today());board()}]};
+async function go(k){const m=++run;if(open){page().confirm(null);tell(open.t,'no');open=null}says('');try{await WAYS[k][1](m)}catch(e){console.error(e)}}
+let seen='';function taps(){let p;try{p=JSON.parse(page().poll())}catch{return}if(p.page!==seen){seen=p.page;if(seen==='agents')agents()}for(const t of p.taps){
+ if(t.do==='assistant'){setTimeout(()=>load(t.n),700);continue}
+ if(t.do==='cow'){pick=t.n;cows();continue}
+ if(t.do==='pause')continue;
+ if((t.do==='yes'||t.do==='no')&&open){const o=open;open=null;run++;page().confirm(null);page().mood('resting',false);if(t.do==='no'){tell(o.t,'no');says('Nothing was deleted.')}else{tell(o.t,'work');says('');const m=run;setTimeout(()=>m===run&&speak(o.t,'Done. The 14 drafts are gone, and nothing else.',m),1800)}continue}
+ if(t.do==='resend'){const o=list.find(x=>x.n===t.n);if(o){tell(o,'work');const m=++run;setTimeout(()=>m===run&&speak(o,'I put it on the list for tomorrow.',m),1800)}continue}
+ if(t.do==='hush'){run++;page().mood('resting',false);for(const x of list)if(x.state==='speaking')x.state='done';page().turns(list);continue}
+ if(t.do==='look'||t.do==='closed')continue;
+ if(t.do==='choose')chosen=now().find(s=>ID(s[0])===t.id)?.[0]||chosen;note={n:Date.now(),text:t.do==='choose'?`What you say next goes to ${[...S,...MORE].find(s=>s[0]===chosen)[1]}.`:'This is the try-out: nothing was sent.'};board()}}
+function load(id){who=id;run++;list=[];open=null;F.src=local?`${id}.html`:`/${id}.html`;for(const b of document.querySelectorAll('[data-who]'))b.setAttribute('aria-pressed',b.dataset.who===id)}
+F.onload=()=>{if(typeof page().numbers!=='function')return;feed();const k=Q.get('do');if(k&&WAYS[k]){Q.delete('do');setTimeout(()=>go(k),900)}};
+const box=document.getElementById('ways'),button=(text,f,w)=>{const b=document.createElement('button');b.textContent=text;b.onclick=f;if(w)b.dataset.who=w;box.append(b)};
+for(const a of ALL)button(a.name,()=>load(a.id),a.id);for(const k in WAYS)button(WAYS[k][0],()=>go(k));
+if(Q.get('bare'))document.body.classList.add('bare');setInterval(taps,400);setInterval(()=>{try{page().numbers(today());board();agents();page().turns(list)}catch{}},20000);load(who);
+</script></body></html>

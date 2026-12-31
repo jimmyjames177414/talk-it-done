@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "my-day.json of Talk It Done",
+  "description": "The numbers on the home page of the Show. Every part is optional: what is missing is not shown.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "updated": { "type": ["string", "null"], "description": "When these numbers were true, like 2027-01-05T08:00:00. Without it: when the file was written. After 24 hours nothing of it is shown." },
+    "openTasks": { "type": ["integer", "null"], "minimum": 0, "description": "Tasks that are still open. On the page: tasks" },
+    "pullRequests": { "type": ["integer", "null"], "minimum": 0, "description": "Your own open pull requests. On the page: my PRs" },
+    "reviews": { "type": ["integer", "null"], "minimum": 0, "description": "Pull requests that wait for your review. On the page: to review" },
+    "hoursLeft": { "type": ["number", "null"], "minimum": 0, "description": "Hours of work that are left. On the page: h left" },
+    "sprint": {
+      "type": ["object", "null"], "description": "Which day of how many. On the page: the fence", "required": ["day", "of"], "additionalProperties": false,
+      "properties": { "day": { "type": "integer", "minimum": 0 }, "of": { "type": "integer", "minimum": 1 } }
+    },
+    "meetings": { "type": ["array", "null"], "description": "When today's meetings start, like 10:00 or 2027-01-05T10:00:00. An empty list: none left. No titles: they would not be shown", "items": { "type": "string", "pattern": "^(\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d|([01]?\\d|2[0-3]):[0-5]\\d$)" } }
+  }
+}

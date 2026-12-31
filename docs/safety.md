@@ -1,0 +1,30 @@
+# Safety
+
+What a session may do after a spoken request depends on the mode you choose in Home Assistant: the table is in the [README](../README.md#safety).
+
+## What waits for a yes
+
+- **Deleting, publishing and writing to a person wait for a yes, in every mode that may act.** It counts once, for that one kind of action, for five minutes. The guard knows the
+  usual commands for the three (`hooks/undoable.mjs`): `rm`, `git push`, `gh pr merge`, `npm publish`, `vercel`, `firebase deploy`, `scp`, `curl -X POST` and many more. **It is a net with holes.** A tool it has never heard of, a
+  script with a harmless name, and a file that is overwritten get through, and there only Claude's own question stands before it. Messages between your own Claude sessions count as work, not as writing to a person.
+- **A yes does not prove who spoke.** Anybody who is heard can say it. In "Acts without a yes" whatever is heard can run commands, also a guest or the television.
+- **The Voice switch** in Home Assistant turns everything off, also in the middle of a task: that session may only read from then on.
+- Once you spoke to a session it stays guarded until you type in it at the PC. If the guard cannot run, every tool call there is blocked.
+- Talk It Done never starts or reopens a session with permissions switched off, and never tries to get round Claude Code's own setting for messages from other sessions.
+- The guard needs Claude Code 2.1.295 or later: from then on a hook can say that a tool call is blocked when the hook itself fails or hangs
+  ([onFailure](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails)). `scripts/install` and `scripts/doctor` check it, and a session that still runs an older one
+  gets no requests.
+
+## What stays on your PC, and what goes out
+
+| | |
+|---|---|
+| Your voice | With an Echo Show or a headset it is turned into text on this PC. A phone does it itself or asks your Home Assistant, as you set it up |
+| The words of your request, and the files a session reads | To Anthropic, as with everything you type into Claude Code |
+| An Echo that still runs Alexa | Your words and the spoken answers pass through Amazon |
+| The scripts | Download programs and models once, from GitHub, PyPI, npm, Hugging Face and your package manager |
+| Talk It Done itself | Sends nothing to its author or to anybody else. It has no statistics |
+
+- Every message is signed and tied to its topic, and counts once, for ten seconds. **MQTT and the Show's voice connection are not encrypted**: use a home network you trust.
+- Code, paths, links and likely secrets are taken out before anything is spoken. That is a filter, not a promise.
+- The Show hangs where everybody can read it. Session names and answers stand on it.

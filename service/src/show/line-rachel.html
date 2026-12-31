@@ -1,0 +1,562 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=960,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no"><title>Line Rachel</title><style>
+/* Line Rachel on the Echo Show 5: 960 x 454, Chrome 118, read from two metres. One white line on black, drawn on #k (her own page: the engine, on #c),
+   and words in elements over it. line-page.mjs puts the engine and the player in; the PC then calls the functions on window. In the drawing loop only
+   transform and opacity move. What each function means is in show.html, which this page must not differ from */
+html,body{margin:0;width:960px;height:454px;background:#000;color:#fff;font-family:Roboto,"Segoe UI",sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none;-webkit-tap-highlight-color:transparent}
+#stage{position:absolute;left:0;top:0;width:960px;height:454px;overflow:hidden}#stage canvas{position:absolute;left:0;top:0;pointer-events:none}
+/* over a video (#v has 99): black, the line, and the words */
+#shade{position:absolute;inset:0;background:#000;z-index:100;display:none}#k{width:960px;height:454px;z-index:105}#talk{position:absolute;inset:0;z-index:110;display:none}
+.pg{position:absolute;left:0;top:0;width:960px;height:454px;overflow:hidden;will-change:transform}.pg *,#talk *{box-sizing:border-box}
+.t{position:absolute;white-space:nowrap;line-height:1.2;opacity:0}.c{text-align:center}.el{overflow:hidden;text-overflow:ellipsis;padding-bottom:6px}.m{font-weight:500}
+.dim{color:#bdbdbd}.am{color:#ffa43a}.re{color:#ff917f}.gr{color:#6fe39b}.bl{color:#5cc8ff}.pu{color:#cda4ff}
+.b{display:flex;align-items:center;font-weight:600}.b.c{justify-content:center}.press{opacity:.55!important}
+svg{fill:none;stroke:currentColor;stroke-width:6;stroke-linecap:round;stroke-linejoin:round;display:block}
+.hd{position:relative}.hd i{position:absolute;left:0;right:0;bottom:-10px;height:5px;border-radius:3px;background:currentColor;transform:scaleX(0);transform-origin:0 0}.held .hd i{transform:scaleX(1);transition:transform 1s linear}
+/* the talk: the flag's words, and the beads */
+#flag{position:absolute;left:322px;top:12px;width:620px;height:216px}#ask,#ans{overflow-wrap:anywhere}#ask{font-size:36px;line-height:43px;color:#bdbdbd;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;padding-bottom:5px}#flag.only #ask{color:#fff;white-space:pre-wrap;display:block}
+#ans{padding-bottom:8px;font-weight:500;margin-top:-1px;white-space:pre-wrap;overflow:hidden}#foot{position:absolute;left:322px;top:229px;height:74px;display:flex;align-items:center;font-size:36px;font-weight:600;white-space:nowrap}
+#foot>*{height:74px;display:flex;align-items:center;padding-right:34px;min-width:72px}#foot .say{font-size:30px;font-weight:400;padding:0}.in{animation:in .3s}@keyframes in{from{opacity:0}}
+.bd{position:absolute;left:-74px;top:308px;width:148px;height:140px;text-align:center;will-change:transform}.bd b{position:absolute;left:0;width:148px;top:16px;font-size:44px;line-height:54px;font-weight:700}.bd b.dark{color:#0c1410}.bd span{position:absolute;left:-10px;width:168px;top:88px;font-size:30px;line-height:38px;font-weight:600}
+.bars{display:inline-flex;gap:5px;align-items:center;margin-right:14px}.bars i{width:6px;height:30px;border-radius:3px;background:currentColor;transform:scaleY(.4);animation:bars .7s ease-in-out infinite alternate}.bars i:nth-child(2){animation-delay:-.45s}.bars i:nth-child(3){animation-delay:-.2s}@keyframes bars{to{transform:scaleY(1)}}
+/* the sessions, the cog and Settings */
+#cog{position:absolute;right:0;top:0;width:84px;height:84px;z-index:120;display:none}.off{opacity:.5!important}.pg .b.press:has(.bar){opacity:1!important}.pg .n{position:absolute;left:0;white-space:nowrap}.ic{display:inline-block;vertical-align:-.1em;margin-left:.2em}
+.pg .bar{position:absolute;left:0;height:6px;border-radius:3px;background:currentColor;transform:scaleX(0);transform-origin:0 0}.pg .held .bar,.pg .held.t .bar{transform:scaleX(1);transition:transform 1s linear}
+/* the player of show/player.js in this look. Its pictures have a box of 24, and d: is what Chrome takes a drawing from */
+body #v .c{background:rgba(0,0,0,.66)}body #v b,body #v b.on{background:none;border-radius:0;top:100px;width:170px;height:170px;font-size:34px}body #v b.on{opacity:.55}body #v .r{left:180px!important}body #v .p{left:395px!important}body #v .w{left:610px!important}body #v .x{right:0;top:0;width:110px;height:104px}
+body #v svg,body #v .p svg{width:92px;height:92px;fill:none;stroke:#fff;stroke-width:1.7}body #v .p svg{width:130px;height:130px}body #v .x svg{width:64px;height:64px}
+body #v .r path{d:path("M11 4C7.700 7.200 4.800 9.600 2.400 12C5.300 14.400 8.200 16.800 11 20.200M20.600 4C17.300 7.200 14.400 9.600 12 12C14.900 14.400 17.800 16.800 20.600 20.200")}body #v .w path{d:path("M3.400 4C6.700 7.200 9.600 9.600 12 12C9.100 14.400 6.200 16.800 3.400 20.200M13 4C16.300 7.200 19.200 9.600 21.600 12C18.700 14.400 15.800 16.800 13 20.200")}
+body #v .p path[d^="M6"]{d:path("M7.700 2.900C7.200 8.600 7.400 14.900 7.700 21.100M16.300 2.900C16.800 8.600 16.600 14.900 16.300 21.100")}body #v .p path[d^="M7"]{d:path("M6.200 2.400C6.500 9.100 6 15.400 6.200 21.600C11 19.200 15.800 15.800 20.600 12C15.800 8.600 11 5.300 6.200 2.400Z")}
+body #v .bar{left:30px;right:30px;top:330px;height:124px}body #v .bar i,body #v .k{opacity:0}body #v u{top:410px;font-size:34px}body #v .a{left:24px!important}body #v .z{right:24px!important}
+#round{position:fixed;right:24px;top:411px;z-index:120;color:#bdbdbd;font-size:30px;line-height:36px;pointer-events:none}
+@media (prefers-reduced-motion:reduce){.bars i,.in{animation:none}#flow{transition:none}}
+</style></head><body><div id="stage"><canvas id="c"></canvas><div id="pages"></div><div id="cog" data-do="cog"></div><div id="shade"></div><canvas id="k"></canvas><div id="talk"></div></div>
+<script>{{engine}}</script>
+<script>{{player}}
+{{round}}
+{{agents}}</script>
+<script>
+'use strict';
+(()=>{
+const VOICE={{voice}},ONLY=VOICE?'Voice is off, so you can only look':'No voice yet, so you can only look';       // VOICE false: nothing hears and nothing can be sent, so the page only shows
+const SCENE={{scenes}},WHO={{assistants}};
+// Her little stories, line.stories: they come by themselves on her page while nobody needs anything. All that can be set is here. Seconds, and hours of the PC's clock
+// Pictures a second, at most: while the user touches it or a page comes in; while she listens, thinks or speaks; in a story and whatever else moves. At rest none:
+// it is drawn once and then not again until something moves. blink: seconds from one blink to the next, the only thing that moves by itself on the other pages
+const RATE={touch:60,talk:30,scene:20,blink:[5,9]};
+const LIFE={on:{{life}},first:60,between:[120,180],untouched:10,hours:{{hours}},stay:900,      // first: after she came to rest; stay: so long her page stays without a touch while they may come, then Numbers
+ // On Numbers she comes in for one story every so often, once nobody has touched it for so long, and the numbers come back. 0: never
+ visit:[480,720],quiet:120,
+ day:h=>h<11?'morning':h<17?'day':'evening'};
+const B=400,W=960,H=454,TAU=Math.PI*2,{sin,cos,exp,abs,min,max,floor,ceil,hypot,round}=Math,STILL=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const clamp=(x,a,b)=>x<a?a:x>b?b:x,sm=x=>{x=clamp(x,0,1);return x*x*(3-2*x)},lerp=(a,b,t)=>a+(b-a)*t,$=i=>document.getElementById(i),now=()=>performance.now(),arr=x=>Array.isArray(x)?x:[];
+// T is the time of the drawings and stands still with them. S is the time of the breeze, which stands still at rest too. Whatever the user waits for goes by now()
+const D=window.DATA,DPR=min(2,window.devicePixelRatio||1),cv=$('k'),g=cv.getContext('2d');cv.width=W*DPR;cv.height=H*DPR;
+let T=100,S=100,flow=1;const springs=[],spring=(x,f,z)=>{const s={x,v:0,g:x,w:f*TAU,z};springs.push(s);return s};
+function clean(t,most){t=String(t==null?'':t).replace(/[\u2028\u2029\r]/g,' ').replace(/[\u0000-\u0009\u000b-\u001f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,' ').trim();return t.length>most?t.slice(0,most-1).replace(/[\ud800-\udbff]$/,'')+'\u2026':t}
+
+// ---- colours: white, and what blends into it: amber, red, green, grey, blue, purple
+const ACC=[[255,255,255],[255,164,58],[255,145,127],[111,227,155],[189,189,189],[92,200,255],[205,164,255],[170,98,52],[150,176,196],[96,168,232],[255,255,255],[255,255,255]],COL=[],FULL=ACC.map(c=>'rgb('+c+')');ACC.forEach((c,i)=>{for(let l=0;l<9;l++)COL[i*16+l]='rgb('+c.map(v=>round(lerp(255,v,l/8)))+')'});
+// ---- the pen: a buffer of points. Each page is one line, in at (0,400) and out at (960,400), so it goes on into the next one
+const MOST=4000,buf=()=>({n:0,X:new Float32Array(MOST),Y:new Float32Array(MOST),W:new Float32Array(MOST),C:new Uint8Array(MOST)});
+let P=null,tx=1,ty=0,ox=0;                                            // ox: where this page begins in the world, so the swell goes on over the edge
+const pt=(x,y,w,c)=>{const n=P.n;if(n>MOST-2)return;P.X[n]=x;P.Y[n]=y;P.W[n]=w;P.C[n]=c;P.n=n+1};
+const RP=[],ripple=(x,a)=>{RP.push([T,x,a]);if(RP.length>5)RP.shift()};
+const wob=spring(0,1.1,.35),swing=spring(0,.75,.13);let memo={},memos=0;
+let edge=0;const swell=x=>{let y=1.6*sin((x+ox)/95-S*1.5)+sin((x+ox)/57+S*1.5)+wob.x*sin((x+ox)/70-S*7);if(edge)y+=edge*exp(-x/70);for(let i=0;i<RP.length;i++){const A=T-RP[i][0];if(A>2)continue;const d=abs(x-RP[i][1])-A*520;y-=RP[i][2]*exp(-d*d/2200-A*2)*cos(d/17)*sm(A*9)}return y};
+const start=()=>{pt(0,B+swell(0),6,0);tx=1;ty=0},NONE={};
+const run=(x1,o)=>{o=o||NONE;const n0=P.n-1,x0=P.X[n0],y0=P.Y[n0]-(o.sw===0?0:swell(x0)),m=max(2,round(abs(x1-x0)/7));for(let i=1;i<=m;i++){const u=i/m,x=lerp(x0,x1,u);pt(x,y0+(o.sw===0?0:swell(x))+(o.f?o.f(x,u):0),o.w||6,o.c||0)}tx=x1>x0?1:-1;ty=0};
+const to=(x,y,dx,dy,s)=>{const n0=P.n-1,x0=P.X[n0],y0=P.Y[n0],d=hypot(x-x0,y-y0),m=max(3,round(d/6)),k=d*(s||1),q=hypot(dx,dy)||1;dx/=q;dy/=q;for(let i=1;i<=m;i++){const u=i/m,u2=u*u,u3=u2*u,a=2*u3-3*u2+1,b=u3-2*u2+u,e=u3-u2;pt(a*x0+b*tx*k+(1-a)*x+e*dx*k,a*y0+b*ty*k+(1-a)*y+e*dy*k,6,0)}tx=dx;ty=dy};
+const loop=(r,c,turn)=>{const n=P.n-1,x=P.X[n],y=P.Y[n],s=turn||-1,m=r<9?14:26;for(let i=1;i<=m;i++){const a=i/m*TAU;pt(x+tx*r*sin(a)-ty*s*r*(1-cos(a)),y+ty*r*sin(a)+tx*s*r*(1-cos(a)),6,c?c*16+round(8*sm(i/5)*sm((m-i)/5)):0)}};
+// a drawing without its horizon, points about 4 px apart on the screen
+const glyph=(name,k)=>{const key=name+'|'+k;if(memo[key])return memo[key];if(++memos>90){memo={};memos=1}let p=(D.digits[name]||D.drawings[name]).points.map(q=>[q[0],q[1]-B,q[2]==null?1:q[2]]);if(!D.digits[name]){let a=0,b=p.length-1;while(abs(p[a+1][1])<1.5)a++;while(abs(p[b-1][1])<1.5)b--;p=p.slice(a,b+1)}
+ let x0=1e9,x1=-1e9;for(const q of p){x0=min(x0,q[0]);x1=max(x1,q[0])}{const f=[p[0]];for(let i=1;i<p.length;i++){const a=p[i-1],b=p[i],m=ceil(hypot(b[0]-a[0],b[1]-a[1])*k/5);for(let j=1;j<=m;j++)f.push([lerp(a[0],b[0],j/m),lerp(a[1],b[1],j/m),min(a[2],b[2])])}p=f}const o=[p[0]];let L=0;for(let i=1;i<p.length;i++){L+=hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1])*k;if(L>3.4||p[i][2]!==p[i-1][2]||i===p.length-1){o.push(p[i]);L=0}}return memo[key]={p:o.map(q=>[(q[0]-x0)*k,q[1]*k,q[2]]),w:(x1-x0)*k}};
+// c accent, u 0..1 = pulled straight, rot = goes down instead of right, sh = shakes, l = how much of the accent
+const draw=(name,k,o)=>{o=o||NONE;const G=glyph(name,k),n0=P.n-1,x=P.X[n0],y=P.Y[n0],m=G.p.length,u=o.u||0,c=o.c||0;for(let i=1;i<m;i++){const q=G.p[i];let a=lerp(q[0],G.w*i/m,u),b=q[1]*(1-u);if(o.sh)b+=o.sh*sin(i*.7+S*40);const l=c?round(8*sm(i/9)*sm((m-i)/9)*(o.l==null?1:o.l)):0,w=q[2]<.4&&(u<.5||o.rot)?0:6;if(o.rot)pt(x-b,y+a,w,c*16+l);else pt(x+a,y+b,w,c*16+l)}tx=o.rot?0:1;ty=o.rot?1:0;return G.w};
+// a number that was read, with its point as a small loop; what is no number is a question mark
+const isNum=s=>/^\d{1,6}(\.\d)?$/.test(s),numW=(s,k)=>{let w=0;for(const ch of s)w+=ch==='.'?22*k/.6:glyph(ch,k).w;return w};
+const num=(s,k)=>{for(const ch of s)if(ch==='.'){const x=P.X[P.n-1],q=k/.6;run(x+11*q,{sw:0});loop(5*q);run(x+22*q,{sw:0})}else draw(ch,k)};
+
+// ---- Rachel, small, a part of the same line. EYE: what the engine says of a point of an eye (-1 to -3 the iris, -5 the lid) as a colour of this page; line.eyes draws them
+const EYE=k=>k<-.5?104-16*round(k):0;
+const F=(()=>{const R=D.people.rachel,E=['closed','talk1','talk2','look','smile','surprised'].map(e=>R['face_'+e].points),A=R.face.points;let n=A.length;while(n>9&&[A,...E].every(p=>abs(p[n-2][1]-B)<1.5))n--;const ix=[];for(let i=0;i<n;i++)if(!(i&1)||i===n-1||abs(R.ink[i]-R.ink[max(0,i-1)])>.2)ix.push(i);
+ const f=h=>Float32Array.from(ix,h);return{n:ix.length,x:f(i=>A[i][0]),y:f(i=>A[i][1]-B),dx:E.map(p=>f(i=>p[i][0]-A[i][0])),dy:E.map(p=>f(i=>p[i][1]-A[i][1])),ink:f(i=>R.ink[i]),g:f(i=>R.g[i]),h:f(i=>R.h[i]),p:f(i=>R.p[i]),c:f(i=>EYE(line.lids[i]))}})();
+const E=[spring(0,7,1),spring(0,9,.8),spring(0,9,.8),spring(0,1.8,.8),spring(0,1.8,.8),spring(0,3.5,.6)],gl=spring(0,2.2,.8),lean=spring(0,1.1,.5),hair=spring(0,.9,.25);let blink=102,winkT=-9,smileT=-9;
+const face=k=>{const n0=P.n-1,x0=P.X[n0],y0=P.Y[n0],[e0,e1,e2,e3,e4,e5]=E.map(s=>s.x),[a0,a1,a2,a3,a4,a5]=F.dx,[b0,b1,b2,b3,b4,b5]=F.dy,q=gl.x,L=lean.x,hl=(hair.x-L)*170,a=S*1.55,eo=1-clamp(e0,0,1),br=k*(1+.01*sin(a)),f0=F.x[0];
+ for(let i=1;i<F.n;i++){let x=F.x[i]+a0[i]*e0+a1[i]*e1+a2[i]*e2+a3[i]*e3+(a4[i]*e4+a5[i]*e5)*eo+F.g[i]*q*7,y=F.y[i]+b0[i]*e0+b1[i]*e1+b2[i]*e2+b3[i]*e3+(b4[i]*e4+b5[i]*e5)*eo;x+=max(0,-y)*(L+q*.035);const h=F.h[i];if(h>.01){const s=sin(a-F.p[i]);x+=h*(9*s+hl);y+=h*3*s}
+  pt(x0+(x-f0)*k,y0+y*br,F.ink[i]<.4?0:5.2*F.ink[i],e0<.55?F.c[i]:0)}tx=1;ty=0};
+
+// ---- where the user is. NAMES is what poll() answers; the pages 1 to 5 are drawn here, page 0 is the engine
+const NAMES=['rachel','home','sessions','agents','videos','clock'],PAGES=['numbers','sessions','agents','videos','clock'],AV=0,HOME=1,SES=2,AGE=3,VID=4,LAST=5,pages=$('pages'),pg={};
+let at=HOME,x=-W,want=-W,over=null,opened=false,ret=HOME,cur='resting',working=false,cameUp=-9999,touched=-9999,shift=0;          // over: 'talk' or 'player', in front of the page the user is on
+for(const n of [...PAGES,'settings','player','talk']){let e=null;if(n!=='player'&&n!=='talk'){e=document.createElement('div');e.className='pg';e.style.display='none';pages.append(e)}pg[n]={el:e,t0:-1,tt:0,buf:buf(),keep:null,last:null,mor:null,t:[],on:false,sig:'',line:''}}
+const M=1200,first={buf:buf(),mor:null},tmp=buf(),lens=new Float32Array(MOST);
+
+// ---- words in elements. Text from outside goes in as textContent only, never as markup; the svg here is written here
+const el=(tag,cls,s)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(s!=null)e.textContent=s;return e},put=(e,s)=>{s=String(s);if(e&&e.textContent!==s)e.textContent=s};
+const txt=(s,l,t,z,cls,o)=>{o=o||NONE;const e=el('div','t '+(cls||''),o.kids?null:s);e.style.cssText=`left:${l}px;top:${t}px;font-size:${z}px;${o.w?`width:${o.w}px;`:''}${o.h?`height:${o.h}px;`:''}${o.lh?`line-height:${o.lh}px;`:''}${o.s||''}`;if(o.kids)e.append(...o.kids);if(o.do)e.dataset.do=o.do;if(o.who!=null)e.who=o.who;e.fit=o.fit;return e};
+const but=(s,l,t,w,h,z,act,cls,o)=>txt(s,l,t,z,'b '+(cls||''),Object.assign({w,h,do:act},o));
+const pic=(d,w,box)=>{const e=el('div');e.innerHTML=`<svg width="${w}" height="${w}" viewBox="0 0 ${box||44} ${box||44}">${d}</svg>`;return e};
+const ARR={l:'<path d="M40 23C28 21 16 22 5 22M19 6C15 12 10 18 5 22C11 26 16 32 20 38"/>',p:'<path d="M32 5C25 12 18 17 12 22C19 27 26 33 32 39"/>',n:'<path d="M12 5C19 12 26 17 32 22C25 27 18 33 12 39"/>',x:'<path d="M8 8C17 18 27 28 36 36M36 8C28 18 18 28 8 36"/>'};
+// One line, as large as its box allows: the Show's fonts are not this PC's
+const fit=(e,most,least)=>{let s=most;e.style.fontSize=s+'px';while(e.scrollWidth>e.clientWidth&&s>least){s-=max(2,s*.04);e.style.fontSize=s+'px'}};
+
+// ---- the user's finger and the time
+let drag=null,hold=null,untie=0,relax=false,back=0,due={},dueT=0;
+// Nothing moves under the user's finger, nor in the two seconds after it
+const calm=()=>!drag&&now()-touched>=2000,when=(name,f)=>{if(calm()){delete due[name];f()}else{due[name]=f;later()}};
+const later=()=>{clearTimeout(dueT);dueT=setTimeout(()=>{if(drag)return;if(!calm())return later();const d=due;due={};for(const k in d)d[k]()},max(50,2010-now()+touched))};
+const arm=()=>{clearTimeout(back);if(at!==HOME)back=setTimeout(function home_(){if($('v')||drag||covered()||over||set.on||playAll.on())return arm();if(line.info().story){back=setTimeout(home_,2000);return}go(HOME)},at===VID?120000:at===AV&&lively()?LIFE.stay*1000:60000)};        // home by itself, a while after the last touch
+
+// ---- the numbers
+const KEYS=['sprintDay','hoursLeft','openTasks','myPrs','reviews','nextMeeting','waiting','usage','from','at'];let N={},numT=Date.now();
+const FX=[166,480,794],HX=398,CX=[[],[466],[284,650],[166,466,766],[146,360,574,788],[128,284,444,616,806]];        // where the numbers hang, by how many there are
+const her=(l,t)=>{const e=el('div');e.dataset.do='her';e.style.cssText=`position:absolute;left:${l}px;top:${t}px;width:168px;height:160px`;return e};
+const cols=()=>[[N.openTasks,'tasks'],[N.myPrs,'my PRs'],[N.reviews,'to review'],[N.hoursLeft,'hours left'],[(N.usage||'').replace('%',''),'% Claude use']].filter(([n])=>isNum(n||''));
+const old=()=>Date.now()-numT>70*60000,cap1=s=>s[0].toUpperCase()+s.slice(1);
+const HTML={
+ numbers(){const w=N.waiting,o=[];const L=cols(),d=pcNow();L.forEach(([,l],i)=>o.push(txt(l,CX[L.length][i]-90,152,30,'c dim',{w:180})));      // with no number at all the time hangs there
+  if(!L.length)o.push(txt(DAYS[d.getDay()]+' '+d.getDate(),376,152,30,'c dim',{w:180}));
+  if(N.time||N.none)o.push(txt('Next meeting',108,232,30,'dim'),N.time?txt('',108,264,72,'m',{w:290,kids:[N.time+' ',Object.assign(el('span','',N.half),{style:'font-size:36px'})]}):txt('None left',108,264,72,'m',{w:290,fit:[72,40]}));
+  else if(L.length)o.push(txt(DAYS[d.getDay()]+' '+d.getDate(),108,232,30,'dim'),txt(clock(),108,264,72,'m',{w:290}));
+  const two=()=>{const a=el('div','',w+(w==='1'?' waits':' wait')),b=el('div','','for you'),e=el('div');a.style.cssText='line-height:70px';b.style.cssText='font-size:38px;line-height:44px';e.append(a,b);return e};
+  o.push(N.needs?but('',586,232,366,140,w.length>4?52:64,'open','am',{kids:[two()]}):but(working?'Working on it':w===''||w===undefined?'Sessions':busy()?'Nobody waits':'All is quiet',586,232,366,140,46,'open'));
+  const under=[N.days?`Sprint day ${N.sprintDay}`:'',N.from?`from ${N.from}`:''].filter(Boolean).join(', ');if(under)o.push(txt(cap1(under),108,413,30,'dim el',{w:462,fit:[30,24]}));
+  const late=old(),n=N.video;o.push(but(late?n?'Old numbers. New video':'Old numbers, '+N.at:n?'A new video is there':'Updated '+N.at,586,376,366,78,30,n?'vids':'',late?'am':n?'':'dim',{s:'align-items:flex-end;padding-bottom:5px;font-weight:'+(late||n?600:400)}));
+  o.push(her(HX,250));return o},
+ sessions:()=>sesHTML(),settings:()=>setHTML(),agents:()=>[agHost],
+ videos(){const L=shown(),n=ceil(L.length/3),o=[but('Today',40,0,150,76,42,'today',tab?'dim':''),but('Past days',220,0,210,76,42,'past',tab?'':'dim')];vp=clamp(vp,0,max(0,n-1));if(n>1)o.push(but(`${vp+1} of ${n}`,736,0,130,76,34,'vmore','c'));
+  L.slice(vp*3,vp*3+3).forEach((v,i)=>{const e=el('div','t'),a=el('div','c el m',v.part||v.name||'Video'),b=el('div','c'),mins=v.seconds>0&&(v.seconds<60?round(v.seconds)+' s':round(v.seconds/60)+' min');e.dataset.do='play';e.who=v.id;e.style.cssText=`left:${FX[i]-146}px;top:96px;width:292px;height:284px`;a.style.cssText='position:absolute;top:176px;width:292px;font-size:42px;line-height:50px';a.fit=[42,30];b.style.cssText='position:absolute;top:226px;width:292px;font-size:30px;line-height:36px;overflow:hidden';
+   b.append(el('span','dim',[v.time,mins].filter(Boolean).join(', ')));if(!seen[v.id])b.append(el('span','am',b.textContent?', new':'new'));e.append(a,b);if(v.part&&v.name){const c=el('div','c dim el',v.name);c.style.cssText='position:absolute;top:262px;width:292px;font-size:30px;line-height:34px;padding:0';e.append(c)}o.push(e)});
+  const d=past(),i=d.indexOf(day);
+  if(tab&&d.length)o.push(but('',250,382,90,72,30,d[i+1]?'dprev':'','c',{kids:[pic(ARR.p,40)],s:d[i+1]?'':'color:#555;'}),txt(dayName(day),340,398,40,'c',{w:280}),but('',620,382,90,72,30,d[i-1]?'dnext':'','c',{kids:[pic(ARR.n,40)],s:d[i-1]?'':'color:#555;'}));
+  else if(!L.length)o.push(txt(tab?'No videos from the days before':'No video yet today',130,200,46,'c dim',{w:700}));else o.push(txt(L.length===1?'One video today':L.length+' videos today',280,402,34,'c dim',{w:400}));return o},
+ clock(){const d=pcNow();return[txt(DAYS[d.getDay()]+' '+d.getDate()+' '+['January','February','March','April','May','June','July','August','September','October','November','December'][d.getMonth()],130,352,52,'c m',{w:700,fit:[52,36]})]}};
+// ---- the agents that run on the PC (agents.js), the same drawing as on the other pages, standing on her line
+const agHost=el('div'),ag=agentsPage(agHost,{fg:'#fff',soft:'#bdbdbd',warn:'#ffa43a',up:32,clean,front:()=>at!==AGE?0:x!==want||over||drag||$('v')?1:2});window.agents=d=>ag.set(d);
+const pcNow=()=>new Date(Date.now()+shift),clock=()=>{const d=pcNow();return(d.getHours()%12||12)+':'+('0'+d.getMinutes()).slice(-2)};
+const busy=()=>board&&board.sessions.some(s=>s.state==='working');
+
+// ---- the user's videos. The files are on the Show already
+const DAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'],MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+let shelf=[],tab=0,day='',vp=0,seen={},pics={};try{seen=JSON.parse(localStorage.seen||'{}')||{}}catch(_){}
+const nowDay=()=>{const d=pcNow();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)},dayName=k=>{const p=k.split('-'),d=new Date(+p[0],p[1]-1,+p[2]);return DAYS[d.getDay()].slice(0,3)+' '+d.getDate()+' '+MON[d.getMonth()]};
+const past=()=>{const t=nowDay(),o=[];shelf.forEach(v=>{if(v.day<t&&!o.includes(v.day))o.push(v.day)});return o.sort().reverse()};
+const shown=()=>{const d=past();if(!d.includes(day))day=d[0]||'';const w=tab?day:nowDay();return shelf.filter(v=>v.day===w)};
+// Its picture, once, at the size it hangs there. Nine are kept
+const photo=id=>{let p=pics[id];if(p)return p;const k=Object.keys(pics);if(k.length>8)delete pics[k[0]];p=pics[id]={c:null,t:0};const i=new Image();i.onload=()=>{const c=document.createElement('canvas'),w=270,h=132,q=max(w/i.width,h/i.height);c.width=w*DPR;c.height=h*DPR;c.getContext('2d').drawImage(i,(w-i.width*q)/2*DPR,(h-i.height*q)/2*DPR,i.width*q*DPR,i.height*q*DPR);p.c=c;p.t=T;wake()};i.src='videos/'+id+'.jpg';return p};
+// No picture: a drawing for the time of the day, on a horizon of its own
+const standIn=(v,t)=>{const G=glyph(/morning/i.test(v.part)?'sun':/night|evening/i.test(v.part)?'moon':'play',.27),X=-G.w/2,b=140,wv=q=>1.5*sin(q/30-t*.9);g.strokeStyle='#fff';g.lineWidth=2.6;g.beginPath();g.moveTo(-137,b+wv(-137));for(let q=-130;q<X;q+=8)g.lineTo(q,b+wv(q)*min(1,(X-q)/60));for(const p of G.p)g.lineTo(X+p[0],b+p[1]);for(let q=X+G.w+6;q<140;q+=8)g.lineTo(q,b+wv(q)*min(1,(q-X-G.w)/60));g.stroke()};
+
+// ---- the user's sessions, the cog and Settings: their words and lines as they were designed. Words are strings here, and
+// all that comes from outside goes through esc(). What the user touches waits in taps until the PC asks. board: the last one that came; view: the one the user
+// sees, which changes only when the user's finger has been away for two seconds
+let board=null,view=null,list='open',lp=0,one='',more=false,piece=0,lostT=0,noteN=null,note='',noteTo=0,noteT=0,lookT=0,cameIn=-9999,due1=false,taps=[],sent={},firstT=0,tickT=-9,setOpen=false,setPage=0,coming=null;
+const LABEL={choose:'Talk to it',read:'Read it out',go:'Carry on',where:'Where are we?',need:'Need me?',stop:'Stop (hold)',drop:'Drop it',tell:'Tell me when done',yes:'Yes (hold)',no:'No'},HOLD={yes:1,stop:1,reopen:1};
+const push=o=>{o.t=now();taps.push(o);if(taps.length>20)taps.shift()},look=()=>{clearTimeout(lookT);push({do:'look'});lookT=setTimeout(()=>{if(at===SES)look()},60000)},noted=()=>now()<noteTo?note:'';
+const hour=d=>(d.getHours()%12||12)+':'+('0'+d.getMinutes()).slice(-2)+(d.getHours()<12?' AM':' PM'),long=ms=>{const m=floor((Date.now()-ms)/60000);return!(ms>0)?'':m<1?'just now':m<60?m+' min':m<1440?floor(m/60)+' h':floor(m/1440)+(m<2880?' day':' days')};
+const shutAt=ms=>{if(!(ms>0))return'';const d=new Date(ms+shift);return(d.toDateString()===pcNow().toDateString()?'Today':DAYS[d.getDay()].slice(0,3)+' '+d.getDate()+' '+MON[d.getMonth()])+' '+hour(d)};
+const {sesHTML,sesLine,setHTML,setLine,cogStep,turns:pagesNow,kind,rank,asks}=(()=>{const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const txt=(s,l,t,z,cl,o)=>{o=o||{};return `<div class="t ${cl||''}" style="left:${l}px;top:${t}px;font-size:${z}px;${o.w?`width:${o.w}px;`:''}${o.h?`height:${o.h}px;`:''}${o.lh?`line-height:${o.lh}px;`:''}${o.s||''}"${o.do?` data-do="${o.do}"`:''}${o.d!=null?` data-d="${o.d}"`:''}>${o.raw||esc(s)}</div>`};
+const but=(s,l,t,w,h,z,act,cl,o)=>{return txt(s,l,t,z,'b '+(cl||''),Object.assign({w,h,do:act,},o))};
+const ARR={l:'<svg width="44" height="44" viewBox="0 0 44 44"><path d="M40 23C28 21 16 22 5 22M19 6C15 12 10 18 5 22C11 26 16 32 20 38"/></svg>',p:'<svg width="34" height="44" viewBox="0 0 34 44"><path d="M27 5C20 12 13 17 7 22C14 27 21 33 27 39"/></svg>',n:'<svg width="34" height="44" viewBox="0 0 34 44"><path d="M7 5C14 12 21 17 27 22C20 27 13 33 7 39"/></svg>'};
+const her=(l,t)=>`<div data-do="her" style="position:absolute;left:${l}px;top:${t}px;width:168px;height:160px"></div>`;
+const FONT='Roboto,"Segoe UI",sans-serif',mc=document.createElement('canvas').getContext('2d'),wide=(t,z,wt)=>{mc.font=`${wt||400} ${z}px ${FONT}`;return mc.measureText(t).width};
+const cutTo=(t,z,w,wt)=>{if(wide(t,z,wt)<=w)return t;let a=0,b=t.length;while(a<b){const m=(a+b+1)>>1;wide(t.slice(0,m).trimEnd()+'\u2026',z,wt)<=w?a=m:b=m-1}return t.slice(0,a).trimEnd()+'\u2026'};
+const wrap=(t,z,w,wt)=>{const o=[];for(const part of t.split('\n')){let l='';for(let q of part.split(/\s+/)){if(!q)continue;const j=l?l+' '+q:q;if(wide(j,z,wt)<=w){l=j;continue}if(l)o.push(l);while(wide(q,z,wt)>w){let k=q.length-1;while(k>1&&wide(q.slice(0,k),z,wt)>w)k--;o.push(q.slice(0,k));q=q.slice(k)}l=q}if(l)o.push(l)}return o};
+let sv=null,lastOne=null;
+const asks=s=>s.ask&&s.ask.text?s.ask:null,needs=s=>asks(s)||s.state==='waiting';
+const rank=s=>asks(s)?0:s.state==='waiting'?1:s.state==='working'?2:s.state==='background'?3:4;
+const WORD={working:['Working'],waiting:['Needs you at the PC','At the PC','At PC'],idle:['Idle'],background:['Works in the background','Job runs','Job'],finished:['Finished','Done']};
+const words=s=>asks(s)?s.state==='waiting'?['Needs your yes, and you at the PC','Needs your yes','Your yes?','Yes?']:['Needs your yes','Your yes?','Yes?']:(Object.hasOwn(WORD,s.state)?WORD[s.state]:0)||[clean(s.state,20)];
+const kind=s=>needs(s)?'ask':{working:'work',background:'back',finished:'done'}[s.state]||'idle';
+const MIC='<path d="M22 6C16 6 15 11 15 15V21C15 32 29 32 29 21V15C29 11 28 6 22 6M8 21C9 41 35 41 36 21M22 36V42"/>',SAND='<path d="M11 5H33M11 39H33M13 5C13 18 31 26 31 39M31 5C31 18 13 26 13 39"/>';
+const icon=(d,z)=>`<svg class="ic" style="display:inline-block" width="${round(z*.8)}" height="${round(z*.8)}" viewBox="0 0 44 44">${d}</svg>`;
+const off=()=>!(board&&board.voice);
+// a word that stands on the line. x: its left edge, y: the height of the line. A held one colours the line under it
+const stand=(s,x,y,z,act,cl,o)=>{o=o||{};const w=o.w||max(o.min||76,ceil(wide(s,z,600)+(o.pad||30))),id=o.id==null?'':` data-id="${esc(o.id)}"`,n=o.n?` data-n="${esc(o.n)}"`:'';return{x,w,h:`<div class="t b ${cl||''}${o.off?' off':''}" data-do="${o.off?'off':act}"${id}${n} style="left:${x-12}px;top:${y-80}px;width:${w}px;height:80px;padding-left:12px;font-size:${z}px;line-height:${round(z*1.2)}px;align-items:flex-end;padding-bottom:0"><span style="position:relative">${o.svg||''}${esc(s)}${HOLD[act]?`<i class="bar" style="right:0;bottom:-5px"></i>`:''}</span>${o.after||''}</div>`}},ceil=Math.ceil;
+const label=(k,s,w)=>!sent[k+'|'+s.id]?LABEL[k]:wide('Sending...',30,600)<=w?'Sending...':'...';
+
+const noteLine=()=>noted()||(Object.keys(sent).length?'Sending...':off()&&view?ONLY:'');
+
+// the list: up to six on one page. Those that need the user come first and get the most room
+const ROWS={0:[],1:[1],2:[1,1],3:[1,2],4:[2,2],5:[2,3],6:[3,3]},X0=84,RX=872,Y1=[98,256];
+const name1=(t,w,z,tail)=>{let L=wrap(t,z,w,500);if(L.length===2&&wide(L[1],z,500)<.4*wide(L[0],z,500)){let q=w;while(q>60&&wrap(t,z,q-8,500).length===2&&!wrap(t,z,q-8,500).some(l=>!t.includes(l+' ')&&!t.endsWith(l)))q-=8;L=wrap(t,z,q,500)}if(tail&&wide(L[L.length-1],z,500)+tail*z>w){const q=L.pop().split(' ');const e=q.pop();if(q.length)L.push(q.join(' '));L.push(e)}if(L.length>2)L=[L[0],cutTo(L.slice(1).join(' '),z,w-tail*z,500)];return L};
+const nameSize=(t,w,big,tail,low)=>{for(let z=big;z>=low;z-=2)if(wide(t,z,500)+tail*z<=w)return z;for(let z=min(big,40);z>=34;z-=2)if(wrap(t+(tail?' '+'M'.repeat(tail):''),z,w,500).length<=2)return z;return 34};
+const listView=()=>{const open=list==='open',all=!view?null:open?view.sessions.map((s,i)=>[rank(s),i,s]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(r=>r[2]):view.closed,n=max(1,ceil((all||[]).length/6));lp=((lp%n)+n)%n;
+ const some=(all||[]).slice(lp*6,lp*6+6),rows=ROWS[some.length],v={open,n,all,rows:[],ys:rows.length>1?Y1:[118,232],k:rows.length>1?.25:.4};let i=0;
+ rows.forEach((m,r)=>{const y=v.ys[r],p=(RX-X0)/m,gap=m>2?8:26,w=p-gap+(m===1?26:0),row=some.slice(i,i+m).map((s,j)=>({s,x:X0+j*p,w,kind:open?kind(s):'shut',tail:open?(s.chosen?1:0)+(s.held?1:0):0,name:clean(s.name,80)||'No name'}));i+=m;const z=min(...row.map(c=>nameSize(c.name,w-(m>2?14:0),m===1?rows.length>1?64:76:m===2?54:46,c.tail,m===2?36:m===1?42:38)));row.forEach(c=>{c.z=z;c.lines=name1(c.name,w-(m>2?14:0),z,c.tail)});v.rows.push({y,m,cells:row,sign:m===3?42:m===2?58:66})});return v};
+const listHTML=()=>{const v=sv=listView(),dim=off();let h='';
+ for(const r of v.rows)for(const c of r.cells){const s=c.s,lh=round(c.z*1.06),L=c.lines,top=r.y-7-L.length*lh,sx=r.sign+(r.m===3?5:12),sw=c.w-sx,need=c.kind==='ask';let st,rest='';const sz=r.m===3?30:32;
+  if(v.open){const t=long(s.since),W=words(s),all=W.map(q=>t?q+', '+t:q).concat(t?W[W.length-1]+' '+t:[],W[W.length-1]);st=all.map(q=>q.replace('?,','?')).find(q=>wide(q,sz,need&&r.m<3?600:400)<=sw+(r.m===3?4:0))||W[W.length-1];if(r.m===1&&s.doing){const d=clean(s.doing,120),room=sw-wide(st+'. ',sz,600);if(room>200)rest=`<span class="dim" style="font-weight:400">. ${esc(cutTo(d,sz,room))}</span>`}}
+  else{const a=shutAt(s.at),b=a+(s.repo?', '+clean(s.repo,60):'');st=[b,a,a.replace(/ \d+:.*/,'')].find(q=>q&&wide(q,sz)<=sw)||cutTo(clean(s.repo,60),sz,sw)}
+  const y0=r===v.rows[0]?0:r.y-98,tail=s.chosen||s.held?(s.chosen?`<span class="gr">${icon(MIC,c.z)}</span>`:'')+(s.held?icon(SAND,c.z):''):'';
+  h+=`<div class="t${!v.open&&dim?' off':''}" data-do="${v.open?'one':dim?'off':'reopen'}" data-id="${esc(s.id)}" style="left:${c.x-14}px;top:${y0}px;width:${c.w+(r.m>2?8:14)}px;height:${r.y+54-y0}px">`
+   +L.map((t,i)=>`<div class="n${need?' am':''}" style="left:14px;top:${top-y0+i*lh}px;font-size:${c.z}px;line-height:${lh}px;font-weight:500">${esc(t)}${i===L.length-1?tail:''}</div>`).join('')+(v.open?'':`<i class="bar" style="left:14px;top:${r.y-3-y0}px;width:${c.w-10}px"></i>`)
+   +`<div class="n ${need?'am':v.open&&s.state==='working'?'':'dim'}" style="left:${14+sx}px;top:${r.y+9-y0}px;font-size:${sz}px;line-height:38px;font-weight:${need&&r.m<3?600:400}">${esc(st)}${rest}</div></div>`}
+ // one row: under it is room for what it said last
+ if(v.rows.length===1){const c=v.rows[0].cells[0],t=v.open?clean(asks(c.s)?c.s.ask.text:c.s.said,300):'';if(t)h+=txt(cutTo(t,40,770),X0,172,40)}
+ if(!v.rows.length)h+=txt(!v.all?'Looking...':v.open?'No session is open':'No closed session',X0,v.ys[0]-80,60,'',{s:'font-weight:500;'})+txt(!v.all?'The PC sends them in a moment':v.open?'Start one at the PC, and it hangs here':'Those you close at the PC hang here',X0,v.ys[0]+14,32,'dim');
+ let x=100;for(const [t,a,on] of [['Open','open',v.open],['Closed','shut',!v.open]]){const b=stand(t,x,B-2,38,a,on?'':'dim');h+=b.h;x+=b.w+14}
+ if(v.n>1){const b=stand(`${lp+1} of ${v.n}`,x+36,B-2,38,'more','',{after:`<svg style="margin:0 0 4px 12px;flex:none" width="28" height="36" viewBox="0 0 34 44">${ARR.n.replace(/<\/?svg[^>]*>/g,'')}</svg>`,pad:74});h+=b.h}
+ const no=noteLine()||(!v.open&&v.rows.length?'Hold a name for a second to reopen it':'');return h+her(v.k>.3?770:792,v.k>.3?240:294)+txt(cutTo(no,30,650),100,411,30,'dim')};
+
+// one session: what matters on one page, the rest behind "More"
+const MAIN=s=>{const can=VOICE&&Array.isArray(s.can)?s.can:[],want=(asks(s)?['yes','no','read']:s.state==='working'||s.state==='background'?['choose','read','stop','go','need']:['choose','read','go','stop','need']).filter(k=>can.includes(k)&&(asks(s)||k!=='yes'&&k!=='no')).slice(0,3);return[want,['choose','read','go','where','need','stop','drop','tell'].filter(k=>can.includes(k)&&!want.includes(k))]};
+const pagesOf=(t,w,h,wt,sizes)=>{for(const z of sizes){const L=wrap(t,z,w,wt),lh=round(z*1.15);if(L.length*lh<=h)return[{z,lh,wt,L}]}const z=sizes[sizes.length-1],lh=round(z*1.15),m=max(1,floor(h/lh)),L=wrap(t,z,w,wt),o=[];for(let i=0;i<L.length;i+=m)o.push({z,lh,wt,L:L.slice(i,i+m)});return o};
+const lines=(p,x,y)=>p.L.map((t,i)=>`<div class="n${t.dim?' dim':''}" style="left:${x}px;top:${y+i*p.lh}px;font-size:${t.dim?30:p.z}px;line-height:${p.lh}px;font-weight:${t.dim?400:p.wt}">${esc(t.dim||t)}</div>`).join('');
+const acts=(L,s,x,y,z,gone)=>{let h='';for(const k of L){const on=k==='tell'&&s.tell,full=on?'I will tell you':LABEL[k],w=max(76,ceil(wide(full,z,600)+(z<36?24:30))),now=label(k,s,w-20),b=stand(sent[k+'|'+s.id]?now:full,x,y,z,k,k==='yes'?'am':on?'gr':'',{id:s.id,n:k==='yes'||k==='no'?s.ask&&s.ask.n:0,off:off()||gone,w});h+=b.h;x+=b.w+8}return[h,x]};
+const oneHTML=()=>{let s=view&&view.sessions.find(q=>q.id===one);const gone=!s;if(s)lastOne=s;else s=lastOne;if(!s){one='';return listHTML()}sv={one:s,gone,kind:gone?'gone':asks(s)?'ask':kind(s),more};
+ const name=clean(s.name,120)||'No name',arrow=but('',8,0,92,80,30,'back','c',{raw:ARR.l});if(more&&!gone)return moreHTML(s,name,arrow);
+ let z=60;while(z>40&&wide(name,z,500)>820)z-=2;let h=arrow+txt(cutTo(name,z,820,500),106,4+round((60-z)*.6),z,'',{s:'font-weight:500;'});
+ const t=s.since>0?(Date.now()-s.since<864e5?' since '+hour(new Date(s.since+shift)):'')+', '+long(s.since):'',st=gone?'This session has ended':(s.yours&&s.state==='working'&&!asks(s)?'Working on what you said':words(s)[0])+t;
+ const need=!gone&&needs(s),x1=[s.chosen?'Talks with you':'',s.held?'One request waits':''].filter(Boolean),doing=clean(s.doing,160);let used=wide(st,32,need?600:400),row=`<span class="${need?'am':''}" style="font-weight:${need?600:400}">${esc(st)}</span>`;
+ for(const [q,c] of [[x1[0],s.chosen?'gr':''],[x1[1],'']])if(q&&!gone&&used+wide('. '+q,32)<890){used+=wide('. '+q,32);row+=`<span class="${c}">. ${q}</span>`}
+ const join=doing&&used+wide('. '+doing,32)<=890;if(join)row+=`<span class="dim">. ${esc(doing)}</span>`;h+=txt('',30,76,32,'',{raw:row});if(doing&&!join)h+=txt(cutTo(doing,32,890),30,116,32,'dim');
+ const y=doing&&!join?162:122,H=300-y,q=!gone&&asks(s),said=clean(s.said,4000)||(now()-cameIn<4000?'Reading its last answer...':'');
+ const P=(q?pagesOf(clean(q.text,600),896,H,500,[72,64,56,50,44,40]):[]).concat(said?pagesOf('\u201c'+said+'\u201d',896,H,400,q?[42,38]:[60,54,48,42,38]):q?[]:[{z:48,lh:56,wt:400,L:['Nothing said yet']}]);piece=((piece%P.length)+P.length)%P.length;const p=P[piece];
+ h+=`<div class="t" ${P.length>1?'data-do="flip"':''} style="left:0;top:${y}px;width:960px;height:${H}px">${lines(p,30,max(0,min(14,(H-p.L.length*p.lh)/2)))}</div>`;
+ if(!gone){const [m]=MAIN(s),[b,x]=acts(m,s,172,B-2,34);h+=b+stand('More',x,B-2,34,'rest','dim').h}
+ const n=noteLine()||(s.chosen&&!gone?'Say "{{wake}}", then what you want':''),fresh=noted(),pager=P.length>1&&!fresh;h+=txt(cutTo(n,30,pager?500:760),30,411,30,'dim');if(pager)h+=txt(`${q&&P[piece+1]&&P[piece+1].wt===400&&P[piece].wt===500?noteLine()?'Its words':'Tap for its words':piece===P.length-1?'Back to the start':'Tap for more'}, ${piece+1} of ${P.length}`,noteLine()?540:470,411,30,'dim');return h+her(806,294)};
+// the rest: what the user asked, the facts, the other actions. The line underlines the name, comes back under the words, and runs out on the ground
+const moreHTML=(s,name,arrow)=>{const T2=wide(name,42,500)>820?name1(name,820,30,0):0;let h=arrow+(T2?T2.map((t,i)=>txt(t,106,2+i*34,30,'',{s:'font-weight:500;'})).join(''):txt(name,106,16,42,'',{s:'font-weight:500;'}));const rest=MAIN(s)[1],most=rest.length<4?5:4;const L=[],add=(t,x)=>{if(x){const w=wrap(x,34,520);L.push({dim:t},...w)}};add('Waits until it is free',clean(s.held,600));add('You asked',clean(s.asked,2000));add('What it does',clean(s.doing,160));
+ const P=[];let c=[];L.forEach((l,i)=>{if(c.length===most||c.length===most-1&&l.dim){P.push(c);c=[]}c.push(l)});if(c.length)P.push(c);if(!P.length)P.push([{dim:'You have asked nothing yet'}]);piece=((piece%P.length)+P.length)%P.length;
+ h+=`<div class="t" ${P.length>1?'data-do="flip"':''} style="left:40px;top:86px;width:540px;height:${most*39+2}px">${lines({L:P[piece],z:34,lh:39,wt:400},14,0)}</div>`;
+ const f=[[' ',[clean(s.model,30),clean(s.effort,20)].filter(Boolean).join(', ')],['Folder ',clean(s.repo,60)],['Branch ',clean(s.branch,80)],['Memory ',s.used!=null&&isFinite(s.used)?round(clamp(+s.used,0,100))+'% full':'',s.used>=80],[' ',clean(s.account,30)]].filter(q=>q[1]);
+ f.forEach(([a,b,am,d],i)=>{const w=310-(a.trim()?wide(a,30):0),t=cutTo(b,30,w);h+=txt('',616,86+i*36,30,'',{raw:(a.trim()?`<span class="dim">${a}</span>`:'')+`<span class="${am?'am':''}">${esc(t)}</span>`})});
+ const r=rest,k=r.length<4?0:ceil(r.length/2);if(k)h+=acts(r.slice(0,k),s,100,320,36)[0];h+=acts(r.slice(k),s,100,B-2,36)[0];
+ const n=noteLine();h+=txt(n?cutTo(n,30,500):P.length>1?`Tap the words for more, ${piece+1} of ${P.length}`:'',100,411,30,'dim');return h};
+const sesHTML=()=>one?oneHTML():listHTML(),pagesNow=()=>one?0:sv&&sv.n||1;
+// ==== the cog and the settings
+const SX=304,SW=584,setView=()=>{const n=WHO.all.length;if(!setOpen)return{ys:[196,332],L:[]};const m=n>2?4:2,c=n>4?2:1,per=m*c,N=ceil(n/per);setPage%=N;return{ys:m===2?[104,204,304]:[84,160,236,312,388],c,m,N,L:WHO.all.slice(setPage*per,setPage*per+per)}};
+const TICK=z=>`<svg class="ic gr" style="display:inline-block;margin:0 10px 0 0;stroke-width:7;color:#6fe39b" width="${z}" height="${z}" viewBox="0 0 44 44"><path d="M5 24C10 28 14 33 17 38C22 25 30 14 40 6"/></svg>`,DOWN=(up,z)=>`<svg style="flex:none;margin:0 8px ${round(z*.18)}px auto;${up?'transform:rotate(180deg)':''}" width="${z}" height="${z}" viewBox="0 0 44 44"><path d="M5 14C12 20 18 27 22 33C26 27 32 20 39 14"/></svg>`;
+const setHTML=()=>{const v=setView(),y=v.ys[0],nm=id=>{const a=WHO.all.find(q=>q.id===id);return a?clean(a.name,40):''};let h=txt('Settings',30,8,48,'',{s:'font-weight:500;'})+her(30,240);const wait=coming&&!coming.late;
+ const val=wait?nm(coming.id):nm(WHO.now);if(setOpen)h+=`<div class="t b" data-do="assist" style="left:${SX}px;top:${y-80}px;width:566px;height:77px;font-size:40px;line-height:48px;align-items:flex-end"><span class="dim" style="font-size:34px;font-weight:400;margin-right:20px">Assistant</span><span>${esc(cutTo(val,40,290,600))}</span>${DOWN(1,40)}</div>`;
+ else h+=`<div class="t" data-do="assist" style="left:${SX}px;top:${y-112}px;width:${SW}px;height:112px"><div class="n dim" style="top:0;font-size:34px;line-height:40px">Assistant</div><div class="n b" style="top:40px;width:${SW}px;font-size:58px;line-height:66px">${esc(cutTo(val,58,500,600))}${wait?'':DOWN(0,46)}</div></div>`+txt(wait?VOICE?'is on its way to the Show':'is on its way':coming?'The PC does not answer. Try again later':'Tap the name to pick another one',SX,y+18,34,coming&&coming.late?'re':'dim')+but('Play everything',SX,332-80,SW,77,46,'all',playAll.of.list().length?'':'off',{s:'align-items:flex-end;padding-bottom:6px;'});
+ v.L.forEach((a,i)=>{const r=v.c>1?i>>1:i,c=v.c>1?i&1:0,w=v.c>1?SW/2-6:SW,z=v.m===2?44:36,on=a.id===WHO.now,yy=v.ys[r+1],H=v.m===2?88:73;h+=`<div class="t b" data-do="pick" data-id="${esc(a.id)}" style="left:${SX+c*(SW/2+3)}px;top:${yy-H}px;width:${w}px;height:${H}px;font-size:${z}px;line-height:${round(z*1.2)}px;font-weight:${on?600:500};align-items:flex-end;padding-bottom:6px"><span>${on?TICK(round(z*.85)):''}${esc(cutTo(clean(a.name,40),z,w-(on?z+14:8),600))}</span></div>`});
+ if(v.N>1)h+=but('',22,112,190,84,38,'setmore','',{raw:`<span style="margin:0 14px 0 8px">${setPage+1} of ${v.N}</span>${ARR.n}`});return h};
+// the cog is one stroke: a loop, out over a spoke, and round the teeth. In the settings the same stroke bends into a cross
+const COG=(()=>{const a=[],b=[],N=170;for(let i=0;i<=N;i++){const u=i/N;if(u<.2){const t=u/.2*TAU-.6;a.push([8*cos(t),8*sin(t),1])}else if(u<.23){const v=(u-.2)/.03,r=lerp(8,19,v);a.push([r*cos(-.6),r*sin(-.6),v<.5?1:1])}else{const t=(u-.23)/.77*TAU-.6,q=clamp(1.9*sin(t*8+4.8),-1,1);a.push([(20.5+3.8*q)*cos(t),(20.5+3.8*q)*sin(t),1])}
+ const c=u*2;if(c<1)b.push([lerp(-17,17,c)+1.5*sin(c*3.1),lerp(-17,17,c),1]);else b.push([lerp(17,-17,c-1),lerp(-17,17,c-1)+1.5*sin((c-1)*3.1),c<1.03?0:1])}return[a,b]})(),cogX=spring(0,2.4,1),cogA=spring(1,2.6,1),cogR=spring(0,1.6,.6);
+const cogStep=()=>{const there=over==='settings'||!over&&!(at===SES&&one);cogX.g=over==='settings'?1:0;cogA.g=there?1:0;const e=$('cog');if(e.style.display!==(there?'block':'none'))e.style.display=there?'block':'none';cogR.g=e.classList.contains('press')?.5:0;const al=clamp(cogA.x,0,1);if(al<.02)return;const u=clamp(cogX.x,0,1),r=cogR.x+.03*sin(S*.7),cx=921,cy=42,ca=cos(r),sa=sin(r);
+ g.save();g.globalAlpha=al;g.strokeStyle='#fff';g.lineWidth=5;g.beginPath();let up=true;for(let i=0;i<COG[0].length;i++){const a=COG[0][i],b=COG[1][i],x=lerp(a[0],b[0],u),y=lerp(a[1],b[1],u);if(u>.5&&!b[2]){up=true;continue}const X=cx+x*ca-y*sa,Y=cy+x*sa+y*ca;up?g.moveTo(X,Y):g.lineTo(X,Y);up=false}g.stroke();g.restore()};
+
+const hang=(k,wide,u)=>{const o=[],push=(x,y,l)=>o.push([x,y,l||0]);if(k==='ask'){const G=glyph('knot',.12),f=wide/G.w,sh=.8*max(0,sin(S*2.1)-.5),n=G.p.length;G.p.forEach((q,i)=>push(q[0]*f,-q[1]*f*1.25+sh*sin(i*.7+S*40),round(8*sm(i/5)*sm((n-1-i)/5))))}
+ else if(k==='work'||k==='back'){const A=k==='work'?27:14,c=k==='work'?3:2,v=k==='work'?5:2.2;for(let i=0;i<=40;i++){const q=i/40;push(wide*q,A*(.5-.5*cos(q*c*TAU-S*v))*sm(q*5)*sm((1-q)*5))}}
+ else if(k==='done'){const K=wide/50,q=[[0,0],[9,0],[13,3],[11,9],[6,14],[3,19],[5,24],[10,30],[15,38],[17,41],[19,38],[24,28],[31,16],[38,7],[44,1.5],[50,0]];for(let i=0;i<q.length-1;i++){const a=q[max(0,i-1)],b=q[i],c=q[i+1],d=q[min(q.length-1,i+2)];for(let j=0;j<4;j++){const t=j/4,t2=t*t,t3=t2*t,f=m=>.5*(2*b[m]+(c[m]-a[m])*t+(2*a[m]-5*b[m]+4*c[m]-d[m])*t2+(3*b[m]-a[m]-3*c[m]+d[m])*t3);push(f(0)*K,f(1)*K)}}push(wide,0)}
+ else{const r=(k==='shut'?8:14)+7*(u||0),m=wide/2;push(0,0);push(m*.5,0);for(let i=0;i<=26;i++){const a=i/26*TAU;push(m+r*sin(a),r*(1-cos(a)))}push(m*1.5,0);push(wide,0)}return o};
+const sign=(k,x,S,d,u)=>{const y=P.Y[P.n-1],c=k==='ask'?16:0,o=hang(k,S,u);if(d<0)o.reverse();for(let i=1;i<o.length;i++)pt(x+o[i][0],y+o[i][1],c&&S<50?4.5:6,c+(c?o[i][2]:0));tx=d;ty=0};
+const sesLine=()=>{const v=sv||{rows:[],ys:[118,232],k:.4};if(v.one)return v.more&&!v.gone?moreLine():oneLine(v);const [a,b]=v.ys;start();to(16,B-44,0,-1,.9);to(16,a+52,0,-1,.25);to(66,a,1,0,1.2);
+ const sig=(c,r,d)=>{const S=r.sign,x=c.x;run(d>0?x:x+S,{sw:0});sign(c.kind,x,S,d,hold&&hold.do==='reopen'&&hold.id===c.s.id?untie:0)};
+ if(v.rows[0])for(const c of v.rows[0].cells)sig(c,v.rows[0],1);const R=888;run(R,{sw:0});to(R,b,-1,0,1.5);if(v.rows[1])for(const c of v.rows[1].cells.slice().reverse())sig(c,v.rows[1],-1);run(84,{sw:0,f:v.rows[1]?null:(x,u)=>3*sin(x/60+S*1.5)*sm(u*8)*sm((1-u)*8)});to(84,B,1,0,1.05);run(v.k>.3?778:832);face(v.k);run(W)};
+const oneLine=v=>{const s=v.one,k=v.kind,h=T-tickT;start();
+ if(h<2.2){run(24);const u=sm(h/.22)*(1-sm((h-1.8)/.35));draw('tick',.24,{c:3,u:1-u,l:u})}
+ else if(k==='ask'&&asks(s)){run(14);draw('knot',.24,{c:1,u:sm(untie),l:1-untie*.5,sh:hold?2.2*untie*(1-untie)+.8:.9*max(0,sin(S*2.1)-.5)})}
+ else if(k==='ask'){run(44);draw('knot',.17,{c:1,sh:.9*max(0,sin(S*2.1)-.5)})}
+ else if(k==='work'||k==='back'){run(20);const a=(k==='work'?26:12)*(1-(hold&&hold.do==='stop'?untie:0));run(158,{f:(x,u)=>a*sin(x/(k==='work'?9:15)-S*8)*sin(u*Math.PI)-a*.7*sin(u*Math.PI)})}
+ else if(k==='done'){run(24);draw('tick',.2)}
+ else if(k==='idle'){run(88);loop(24)}
+ run(836);face(.25);run(W)};
+const moreLine=()=>{start();to(16,B-44,0,-1,.9);to(16,118,0,-1,.25);to(60,76,1,0,1.2);run(888,{sw:0});to(944,140,0,1,1.3);to(944,262,0,1,.3);to(888,322,-1,0,1.3);run(96,{sw:0});to(96,B,1,0,1.4);run(W)};
+const setLine=()=>{const v=setView(),q=coming&&!coming.late;start();run(38);face(.4);run(210);to(244,B-44,0,-1,1.1);to(244,v.ys[0]+50,0,-1,.25);to(292,v.ys[0],1,0,1.2);let d=1;const A=304,Z=886;v.ys.forEach((y,i)=>{if(i){to(d<0?Z:A,y,d,0,v.m===2?1.45:1.7)}run(d>0?Z:A,{sw:0,f:q&&!i?(x,u)=>9*sin(x/13-S*6)*sm(u*5)*sm((1-u)*5):null});d=-d});if(d>0){to(262,366,0,1,1.2);to(300,B,1,0,1.2);run(W)}else if(B-v.ys[v.ys.length-1]>60){to(942,v.ys[v.ys.length-1]+50,0,1,1.2);to(942,B-36,0,1,.25);to(W,B+swell(W),1,.6,.8)}else to(W,B+swell(W),1,0,1)};
+return{sesHTML,sesLine,setHTML,setLine,cogStep,turns:pagesNow,kind,rank,asks}})();
+// A tap that goes to the PC. It says so for four seconds, or until the PC sends a new board; the words keep their places
+const send=(k,id,n)=>{const s=view.sessions.find(s=>s.id===id);if(s&&asks(s)&&String(s.ask.n)===n)n=s.ask.n;push(Object.assign({do:k==='reopen'?'open':k,id},n?{n}:{}));if(k==='yes'){tickT=T;smileT=T}noteTo=0;const key=k+'|'+id,t=sent[key]=now();setTimeout(()=>{if(sent[key]===t){delete sent[key];redo()}},4000);redo(true)};
+const tellHim=t=>{note=t;noteTo=now()+6000;clearTimeout(noteT);noteT=setTimeout(redo,6010);redo()};
+const firstList=()=>{clearTimeout(lostT);lostT=0;list='open';lp=0;one='';more=false;piece=0;if(board)view=board;refresh('sessions')};
+// The same page again, with nothing in another place. Not under the user's finger, except for what that finger has just sent
+const redo=mine=>{if(drag&&mine!==true){due1=true;return}due1=false;refresh('sessions')};
+const renew=()=>{view=board;sent={};clearTimeout(lostT);lostT=0;if(one&&!view.sessions.some(s=>s.id===one))lostT=setTimeout(function gone(){if(drag)return lostT=setTimeout(gone,300);lostT=0;one='';more=false;change('sessions')},2500);refresh('sessions')};
+
+// ---- the lines of the pages
+let photos=[];
+const LINE={
+ numbers(){start();to(20,372,0,-1,.9);to(20,190,0,-1,.3);to(62,138,1,0,1.2);const L=cols(),C=L.length?CX[L.length]:CX[1];(L.length?L.map(c=>c[0]):[clock()]).forEach((n,i)=>{const k=min(.6,floor(60*132/max(132,numW(n,.6)))/100),w=numW(n,k);run(C[i]-w/2,{sw:0});num(n,k)});run(912,{sw:0});to(912,212,-1,0,1.9);run(150,{sw:0,f:(x,u)=>3*sin(x/60+S*1.5)*sm(u*8)*sm((1-u)*8)});to(150,B,1,0,1.55);
+  const n=N.days||0,d=min(N.day||0,n),a=max(0,d-1),z=n-d,step=z>1?min(118,280/(z-1)):0,hill=min(40,step?step*.85:40);for(let i=0;i<a;i++){run(186+(a>1?min(76,150/(a-1))*i:0));loop(a>6?8:12)}run(HX);face(.4);
+  if(N.day)for(let i=0;i<z;i++){const X=622+i*step;run(X);run(X+hill,{f:(q,u)=>-13*sin(u*Math.PI)**2})}run(W)},
+ sessions(){sesLine()},settings(){setLine()},
+ // the ground under the sentence; the strands above it are drawn by agents.js
+ agents(){start();run(W)},
+ videos(){start();to(14,370,0,-1,.9);to(14,120,0,-1,.25);to(50,92,1,0,1.2);shown().slice(vp*3,vp*3+3).forEach((v,i)=>{const c=FX[i],a=clamp(swing.x,-.12,.12)*(1+.25*i)+.006*sin(S*1.3+i),ca=cos(a),sa=sin(a),R=(x,y)=>[c+x*ca-y*sa,92+x*sa+y*ca];run(c-2,{sw:0,f:(x,u)=>9*sin(u*Math.PI)});tx=0;ty=1;
+   for(const [x,y,dx,dy] of FRAME){const q=R(x,y);to(q[0],q[1],dx*ca-dy*sa,dx*sa+dy*ca,.35)}to(c+3,92,-.9,-.5,.3);tx=1;ty=0;photos.push([v,c,ca,sa])});run(910,{sw:0,f:(x,u)=>7*sin(u*Math.PI)});to(946,124,0,1,1.2);to(946,370,0,1,.25);to(W,B+swell(W),1,.6,.8)},
+ clock(){start();const t=clock(),k=min(1.62,round(162*760/max(760,numW(t,1.62)))/100),w=numW(t,k);to(90,330,1,0,.8);run((W-w)/2,{sw:0});num(t,k);run(870,{sw:0});to(W,B+swell(W),1,0,.8)},
+ // the line is the progress: what was played is a wave, the rest is flat
+ player(){start();const e=film&&film.querySelector('video'),u=e&&e.duration>0?clamp(e.currentTime/e.duration,0,1):0,X=30+u*900,a=9*wave;run(max(8,X-1),{f:x=>a*sin(x/13-S*5)*sm((X-x)/40)*sm(x/40)});if(ctl.x>.02)loop(19*ctl.x);run(W,{w:3.2})},
+ // way B: she stands at the left end and speaks, and the beads stand on her line. A question ties a knot beside its bead, and a held Yes pulls it open
+ talk(){pt(0,LOW+swell(0),6,0);tx=1;ty=0;run(8);face(.55);const s=lit&&lit.s,h=now()-yesT;
+  if(h<2400){run(352);const v=sm(h/220)*(1-sm((h-2050)/350));draw('tick',.16,{c:3,u:1-v,l:v})}else if(s==='ask'&&asked&&lit.x===SLOT[0]){run(337);draw('knot',.11,{c:1,u:sm(untie),l:1-untie*.5,sh:hold?2.2*untie*(1-untie)+.6:.8*max(0,sin(S*2.1)-.5)})}
+  const v=s==='listen'?26:s==='speak'?9:0;run(W,v?{f:(x,u)=>v*mouth*sin(x/9-S*14)*(.6+.4*sin(x/31+S*5))*sm(u*6)*sm((1-u)*4)}:null)}};
+const FRAME=[[-56,34,-1,.55],[-126,35,-1,0],[-136,45,0,1],[-135,158,0,1],[-126,168,1,0],[126,167,1,0],[136,158,0,-1],[135,45,0,-1],[126,34,-1,0],[-54,35,-1,0],[56,34,1,0]];
+let mouth=0,wave=0,film=null;const ctl=spring(0,2.2,1);
+
+// ---- the talk: every request has a number and is a bead. Far right a session has it; back beside her there is news, the newest next to her,
+// and question and answer stand over it like a flag. say() and confirm() bring what is spoken and asked, turns() which requests there are.
+const LOW=351,SLOT=[295,445,592,740,890],WORDS={listen:['Listening',5],heard:['Heard',5],work:['Working',6],wait:['Waits',4],speak:['Speaking',3],done:['Answered',0],ask:['Your yes?',1],late:['Not sent',2],unclear:['Not clear',2],failed:['Failed',2],no:['Not done',2]},HUE=['','am','re','gr','dim','bl','pu'],AWAY={work:1,wait:1};
+const OWN={wait:'That session is busy. This goes in next.',late:'I heard this too late, so I did not send it.',unclear:'I did not understand this, so I sent nothing.',failed:'That did not work.',no:'Okay, I left it alone.'};
+let goneT=0,said=null,sayT=0,turnT=0,part=0,asked=null,askT=0,turnL=[],knows=false,loud=false,fresh=0,picked=null,pickT=0,lit=null,litK='',beads=[],moreAt=0,stay=0,stayT=0,yesT=-9999,done=null,flagSig='',wordSig='';
+const covered=()=>!!(said||asked);
+// The beads as they stand: the user's requests, and what is happening now
+function model(){const L=turnL.map(t=>({k:String(t.n),n:String(t.n),you:t.you,text:t.text,s:t.state==='speaking'?'done':t.state,check:t.check})),top=L.reduce((a,b)=>max(a,+b.n),0),last=f=>{for(let i=L.length-1;i>=0;i--)if(f(L[i]))return L[i]},add=b=>{L.push(b);return b};let now=null;
+ if(done)L.forEach(b=>{if(b.check===done.id&&b.s==='ask')b.s=done.what==='yes'?'work':'no',b.text=''});
+ if(fresh&&fresh<=top)fresh=0;
+ if(cur==='listening'){fresh=fresh||top+1;now=add({k:String(fresh),n:String(fresh),you:'Go on, I listen',s:'listen'})}
+ else if(fresh&&!said&&!asked)now=add({k:String(fresh),n:String(fresh),you:'One moment',s:'heard'});
+ if(said){const t=turnL.findLast(t=>t.state==='speaking');let b=said.n?last(b=>b.k===String(said.n))||add({k:String(said.n),n:String(said.n)}):t&&last(b=>b.k===String(t.n));if(!b&&said.you)b=last(b=>b.you===said.you||b.you&&said.you.startsWith(b.you.replace(/\u2026$/,'')));if(!b)b=add(said.you?{k:String(fresh||top+1),n:String(fresh||top+1)}:{k:'say',n:''});if(said.you&&!b.you)b.you=said.you;
+  if(b.s!=='late'&&b.s!=='unclear')b.s=cur==='speaking'?'speak':'done';b.text=said.parts?said.parts[part]:said.text;b.aloud=1;if(cur!=='listening')now=b}
+ if(asked){let b=asked.id&&last(b=>b.check===asked.id)||last(b=>b.s==='ask');if(!b)b=add({k:'ask',n:'?',you:''});b.s='ask';b.text=asked.text;b.mine=1;now=b}
+ return{L,now}}
+// Five places. The one with the flag stands beside her, or far right when a session has it. When there are more, the oldest answered ones go into "+2"
+function place(){const {L,now}=model(),has=k=>L.find(b=>b.k===k);lit=picked&&has(picked)||now||has(litK)||L[L.length-1]||null;if(!lit){beads=[];return}litK=lit.k;
+ let more=[],show=L;if(L.length>5){const must=b=>b===lit||b===now,r=b=>b.s==='done'||b.s==='no'?0:1,z=L.map((b,i)=>[r(b),i,b]).filter(a=>!must(a[2])).sort((a,b)=>b[0]-a[0]||b[1]-a[1]).map(a=>a[2]),f=L.filter(must),i=moreAt*(4-f.length)%z.length,o=[...f,...z.slice(i),...z.slice(0,i)];show=o.slice(0,4);more=o.slice(4)}
+ const away=b=>AWAY[b.s],by=(a,b)=>(b===lit)-(a===lit)||(+b.n||99)-(+a.n||99),near=show.filter(b=>!away(b)).sort(by),far=show.filter(away).sort(by);near.forEach((b,i)=>b.x=SLOT[i]);far.forEach((b,i)=>b.x=SLOT[4-i]);if(more.length){const b={k:'more',n:'+'+more.length,s:'more',x:SLOT[near.length]};show=show.concat(b)}
+ const was=new Map(beads.map(b=>[b.k,b]));beads=show.map(b=>{const o=was.get(b.k),x0=o?spot(o):205;return Object.assign(b,{x0,t0:o&&o.x===b.x?o.t0:T,born:o?o.born:T,e:o&&o.e})});lit.pole=!away(lit)}
+const spot=b=>b.x0+(b.x-b.x0)*(STILL?1:sm((T-b.t0)/(b.born===b.t0?.7:.9)));
+const root=$('talk'),flag=el('div'),ask=el('div'),ans=el('div'),foot=el('div');flag.id='flag';ask.id='ask';ans.id='ans';foot.id='foot';flag.append(ask,ans);root.append(flag,foot);
+// The words are measured once, when they come, never while it draws. Letters may reach a little under their line, and that is no line more
+const over_=e=>e.scrollHeight>e.clientHeight+12,size=(s,h)=>{ans.style.fontSize=s+'px';ans.style.lineHeight=round(s*1.18)+'px';ans.style.height=floor(h/round(s*1.18))*round(s*1.18)+8+'px'};
+// A question that is too long has pages, and the last one has the Yes
+function words(b){const t=b.mine&&asked.parts?asked.parts[asked.at]:b.text||OWN[b.s]||'',only=!t;flag.classList.toggle('only',only);
+ const q=(b.s==='speak'&&!b.you?'Claude':b.s==='ask'&&!b.you?'Claude asks':b.you)||'',qs=[b.k,q,only,AWAY[b.s]].join('|'),ws=[qs,t].join('|');
+ if(qs!==flagSig){ask.textContent='';if(AWAY[b.s]&&b.n){const e=el('span',HUE[WORDS[b.s][1]],b.n+'  ');e.style.fontWeight=700;ask.append(e)}ask.append(q);ask.className='';void ask.offsetWidth;ask.className='in'}
+ if(ws!==wordSig){let parts=null;if(only){ans.textContent='';let s=58;ask.style.webkitLineClamp='';ask.style.height='280px';do{ask.style.fontSize=s+'px';ask.style.lineHeight=round(s*1.14)+'px'}while(over_(ask)&&(s-=4)>34)}
+  else{ask.style.cssText='';ans.textContent=t;let ok=false;for(const n of [2,1]){ask.style.webkitLineClamp=n;const h=212-ask.offsetHeight;for(const s of [46,40,36]){size(s,h);if(!over_(ans)){ok=true;break}}if(ok)break}
+   if(!ok&&b.mine){asked.parts=cut(t);asked.at=0;ans.textContent=asked.parts[0];ans.className='';void ans.offsetWidth;ans.className='in';flagSig=qs;wordSig=[qs,asked.parts[0]].join('|');return}
+   if(!ok&&!b.aloud){let i=t.length;for(let a=0,z=t.length;a<z;){i=(a+z+1)>>1;ans.textContent=t.slice(0,i)+'\u2026';if(over_(ans))z=i-1;else a=i;i=a}ans.textContent=t.slice(0,i).replace(/[\ud800-\udbff]$/,'')+'\u2026'}else if(!ok)parts=cut(t)}
+  if(parts){said.parts=parts;part=0;ans.textContent=parts[0];turning()}ans.className='';void ans.offsetWidth;ans.className='in';if(parts){wordSig=[qs,parts[0]].join('|');flagSig=qs;return}}
+ flagSig=qs;wordSig=ws}
+// A piece that is still too long turns its own pages, as fast as the voice goes
+const cut=t=>{const out=[];while(t){ans.textContent=t;if(!over_(ans)){out.push(t);break}let lo=1,hi=t.length;while(lo<hi){const m=(lo+hi+1)>>1;ans.textContent=t.slice(0,m);if(over_(ans))hi=m-1;else lo=m}
+ const p=t.slice(0,lo),dot=max(p.lastIndexOf('. '),p.lastIndexOf('? '),p.lastIndexOf('! '),p.lastIndexOf('\n')),sp=p.lastIndexOf(' ');let end=dot>lo*.55?dot+1:sp>0&&t[lo]!==' '?sp:lo;if(/[\ud800-\udbff]/.test(t[end-1]))end=max(1,end-1);out.push(t.slice(0,end));t=t.slice(end).trim()}return out};
+const turning=()=>{clearTimeout(turnT);const s=said;if(!s||!s.parts||part>=s.parts.length-1)return;turnT=setTimeout(()=>{if(said!==s)return;part++;talk();turning()},s.parts[part].length/s.text.length*s.speak*1000)};
+function feet(b){const o=[],say=t=>el('span','say dim',t),bt=(t,d,c)=>{const e=el('div','b '+(c||''),t);e.dataset.do=d;return e};
+ if(b.s==='ask'&&!b.mine)o.push(say('Another question is open now'));else if(b.s==='ask'&&asked.parts&&asked.at<asked.parts.length-1)o.push(bt('Read on','askmore','am'),say((asked.at+1)+' of '+asked.parts.length+', the answer comes last'));
+ else if(b.s==='ask'){if(asked&&asked.id)for(const k of ['yes','no']){const e=el('div','b '+(k==='yes'?'am':'')),s=el('span','hd',LABEL[k]);if(k==='yes')s.append(el('i'));e.append(s);e.dataset.do=k;e.dataset.n=asked.id;o.push(e)}if(asked.parts)o.push(bt('From the start','askmore'));else o.push(say(asked&&asked.id?'or say it':'Say "{{wake}}, yes" or "{{wake}}, no"'))}
+ else if(b.s==='late'&&+b.n&&turnL.some(t=>String(t.n)===b.n))o.push(bt('Send it','resend:'+b.n,'am'),say('Or say "{{wake}}", then again'));else if(b.s==='unclear'||b.s==='late')o.push(say('Say "{{wake}}", then again'));
+ if(b.aloud&&said&&b.s!=='ask'){const e=bt('','hush','gr'),i=el('span','bars');i.append(el('i'),el('i'),el('i'));e.append(i,el('span','','Tap to stop'));if(b.s==='speak')o.push(e)}return o}
+let footSig='';
+function talk(){place();if(!lit){beads.forEach(b=>b.e&&b.e.remove());root.querySelectorAll('.bd').forEach(e=>e.remove());ask.textContent=ans.textContent=foot.textContent='';flagSig=wordSig=footSig='';return}if(over!=='talk'&&!talkUp())return;words(lit);
+ const fs=[lit.k,lit.s,!!lit.aloud,asked&&asked.id,!!lit.mine,asked&&asked.parts&&asked.at,!!said,turnL.length].join('|');if(fs!==footSig){if(hold&&hold.b.closest('#foot'))letHoldGo();footSig=fs;foot.replaceChildren(...feet(lit))}flag.dataset.do=lit.aloud&&said?'hush':'';
+ const keep=new Set();beads.forEach(b=>{if(!b.e){b.e=el('div','bd');b.e.append(el('b'),el('span'));root.append(b.e)}keep.add(b.e);const w=b.s==='more'?['more',4]:WORDS[b.s];put(b.e.firstChild,b.n);b.e.firstChild.className=b.s==='speak'||b.s==='ask'?'dark':HUE[w[1]];put(b.e.lastChild,w[0]);b.e.lastChild.className=HUE[w[1]];b.e.dataset.do=b.s==='more'?'others':b===lit?'':'lit';b.e.who=b.k});root.querySelectorAll('.bd').forEach(e=>{if(!keep.has(e))e.remove()});wake()}
+function drawBeads(){const a=pg.talk.mor?sm((T-pg.talk.mor.t)/.5):1;if(lit&&lit.pole){const u=sm((T-lit.t0-.1)/.35)*a;if(u>.01){g.strokeStyle=FULL[WORDS[lit.s][1]];g.lineWidth=6;g.beginPath();const X=spot(lit);g.moveTo(X,LOW-38);g.quadraticCurveTo(X+2.5*sin(S*1.2),LOW-190,X,LOW-38-294*u);g.stroke()}}
+ for(const b of beads){const X=spot(b),c=b.s==='more'?4:WORDS[b.s][1],r=37*(STILL?1:sm((T-b.born)/.35))*a;if(b.e){const s=X.toFixed(1);if(b.sx!==s){b.sx=s;b.e.style.transform='translateX('+s+'px)'}const o=a>.99?1:round(a*50)/50;if(b.o!==o)b.e.style.opacity=b.o=o}if(r<2)continue;
+  g.fillStyle=b.s==='speak'||b.s==='ask'?FULL[c]:'#000';g.beginPath();g.arc(X,LOW,r+1,0,TAU);g.fill();if(b.s==='more')continue;g.strokeStyle=FULL[c];g.lineWidth=6;if(c===2)g.setLineDash([15,15]);g.beginPath();for(let i=0;i<=34;i++){const q=Math.PI+i/34*TAU,z=r+(c===2?0:1.3*sin(q*2+(+b.n||0)));i?g.lineTo(X+z*cos(q),LOW+z*sin(q)):g.moveTo(X+z*cos(q),LOW+z*sin(q))}g.stroke();if(c===2)g.setLineDash(NODASH)}}
+const NODASH=[],talkUp=()=>covered()||loud&&(knows||over==='talk')||now()<stay&&(turnL.length>0||now()-yesT<2400);
+// It stays for three minutes after the last word, as long as there are requests: then the user's words are gone, and the user is back where the user was
+const linger=ms=>{stay=now()+ms;clearTimeout(stayT);stayT=setTimeout(settle,ms+30)};
+const pick=k=>{picked=k;clearTimeout(pickT);if(covered()||loud)pickT=setTimeout(()=>{picked=null;talk()},8000);linger(180000);talk()};
+const unpick=()=>{picked=null;moreAt=0;clearTimeout(pickT)};
+function hush(){clearTimeout(sayT);clearTimeout(turnT);if(said){said=null;linger(180000)}if(cur==='speaking')show(working?'thinking':'resting');if(cur==='resting'||working)loud=false;if(!asked&&opened&&at===AV)leave();settle();goOn()}
+// Yes and No on the screen: the question goes at once, and a tick stands there for a moment
+function answered(what){done={id:asked&&asked.id,what};if(what==='yes'){yesT=now();smileT=T;linger(turnL.length?180000:2400)}untie=0;relax=false;confirm(null)}
+window.say=(you,text,seconds,voice,n)=>{text=clean(text,6000);you=clean(you,200);if(!text)return false;curtain();closeSet();if(!asked)letHoldGo();if($('v'))$('v').cmd('hold');seconds=+seconds>0?min(+seconds,600):12;clearTimeout(sayT);clearTimeout(turnT);if(!said||said.you!==you)unpick();
+ said={you,text,n:+n>0?+n:0,parts:null,speak:voice>0?+voice:max(4,min(seconds-3,text.length/13))};part=0;done=null;if(!asked)show('speaking');sayT=setTimeout(hush,seconds*1000);settle();talk();return true};
+// With the question's id the user can answer it with a finger too
+window.confirm=(text,id)=>{if(text==null){clearTimeout(askT);if(asked)letHoldGo();asked=null;if(cur==='needsyou')show(said?'speaking':'resting');if(opened&&!covered())leave();if(turnL.length&&now()>stay)linger(180000);settle();talk();goOn();return true}
+ text=clean(text,6000);if(!text)return false;curtain();closeSet();clearTimeout(askT);if($('v'))$('v').cmd('hold');if(!asked||asked.id!==id){letHoldGo();cameUp=now();unpick()}asked=asked&&asked.id===id&&asked.text===text?asked:{text,id:id?clean(id,100):'',parts:null,at:0};done=null;show('needsyou');askT=setTimeout(()=>confirm(null),300000);settle();talk();return true};
+window.turns=list=>{if(!Array.isArray(list))return false;knows=true;turnL=list.filter(t=>t&&Number.isFinite(+t.n)&&+t.n>0).slice(-6).map(t=>({n:+t.n,you:clean(t.you,200)||clean(t.word,20),text:clean(t.text,6000),state:t.state==='speaking'||Object.hasOwn(WORDS,t.state)?t.state:'heard',check:t.check==null?null:clean(t.check,100)}));clearTimeout(goneT);if(turnL.length)goneT=setTimeout(()=>window.turns([]),90000);if(!turnL.length&&!covered()&&!loud){stay=0;litK='';unpick()}settle();if(over==='talk'){if(drag)due.talk=talk;else talk()}return true};
+
+// ---- how she looks
+const MOODS=['resting','listening','thinking','speaking','needsyou'];let moodT=0,leaveT=0;
+function show(m){cur=m;clearTimeout(moodT);if(m!=='resting')moodT=setTimeout(()=>{loud=false;show('resting');settle()},m==='listening'||m==='speaking'?120000:2400000);tell();wake()}         // a PC that goes away in the middle must not leave the user listening for ever
+function leave(){opened=false;go(ret)}
+// aside: she only looks it, and nothing comes in: a session is at work, and nobody speaks
+window.mood=(m,aside)=>{if(!MOODS.includes(m))return false;const up=m!=='resting'&&!aside,v=$('v'),was=working;clearTimeout(leaveT);if(up){curtain();closeSet();if(v)v.cmd('hold');}else if(v&&!asked)hush();if(m==='listening')unpick();else if(m==='resting'||aside)fresh=0;
+ working=!!aside&&m==='thinking';show(m);if(was!==working)refresh('numbers');if(up){loud=true;if(!knows&&!covered()){if(at!==AV){ret=at;go(AV);opened=true}}settle();talk()}else{if(knows&&loud&&turnL.length)linger(180000);leaveT=setTimeout(()=>{if(cur!=='resting'&&!working||drag)return;loud=false;if(opened&&!covered())leave();settle()},3000);if(over==='talk')talk();goOn()}return true};
+window.home=()=>{playAll.stop();closeSet();clearTimeout(sayT);clearTimeout(turnT);said=null;loud=opened=false;stay=0;curtain();show('resting');settle();goOn();go(HOME);return true};
+
+// ---- what happens: her page comes in for it, and goes again. One waits up to 20 seconds while something stands in front, and is dropped where the user is busy
+let cue=null,playing=null,playT=0,came=null,pokes=[],told='',sig='',calmT=0,nextT=0,visit=0,visitT=0,turned=0,slid=0,stirT=0,awayT=0;const hear={level:0};
+window.scene=(name,quiet)=>{if(playAll.on()||!Object.hasOwn(SCENE,name))return false;cue={s:SCENE[name],t:now()};stage();return true};
+function stage(){const d=cue;if(!d)return;const free=!covered()&&!drag&&!$('v')&&!over&&x===want&&(cur==='resting'||working)&&(at===HOME||at===AV||at===LAST)&&!loud;if(free){cue=null;perform(d.s)}else if(d.s.quiet||now()-d.t>20000||$('v'))cue=null;else setTimeout(()=>{if(cue===d)stage()},300)}
+function perform(s){if(playing&&playing.rank>s.rank)return;let from=opened?ret:at;if(playing){clearTimeout(playT);if(came!==null)from=came}playing=s;came=from===AV?null:from;opened=false;told='';settle();go(AV);tell();playT=setTimeout(sceneOver,s.seconds*1000)}
+function sceneOver(){if(drag){playT=setTimeout(sceneOver,500);return}curtain()}
+function curtain(){playAll.stop();if(!playing)return;clearTimeout(playT);playing=null;const b=came;came=null;if(b!==null)go(b);tell();settle()}
+// The engine is asked for one state at a time. While the time stands there or something passes, new counts wait a moment
+const wants=()=>cur==='needsyou'?'waits':cur==='listening'?'listen':cur==='thinking'&&!working?'think':cur==='speaking'?'speak':playing?playing.state:'rest';
+function tell(){const w=wants(),n=board?board.sessions.filter(s=>s.state==='working').length:0,d={working:working&&!n?1:n,waits:parseInt(N.waiting,10)||0,time:clock()},s=d.working+'|'+d.waits;if(w===told&&(s===sig||w!=='rest'||line.info().state!=='rest'))return;if(playing&&playing.what)d.what=playing.what;told=w;sig=s;turned=now();line(w,d);if(STILL)tidy();wake()}
+// Out of view it is brought to rest in one go, so the next swipe shows her, and not the time of an hour ago
+function tidy(){const t=line.info().T;line.set({nextBlink:t+5,nextGlance:t+7,nextTime:t+13});line.step(3);line.step(.5)}
+// Which story: each has its turn before one comes again. First those of this time of day, then those of any time; one with the family and one of hers in turns
+const lively=()=>LIFE.on&&!STILL&&!!board&&(board.voice||!VOICE)&&(h=>h>=LIFE.hours[0]&&h<LIFE.hours[1])(pcNow().getHours());
+let had=[],lastTold='',alive=false;try{had=arr(JSON.parse(localStorage.told))}catch(_){}
+function nextStory(){const all=line.stories,day=LIFE.day(pcNow().getHours()),kin=s=>s.who.some(w=>w!=='rachel'&&w!=='beagle'),was=all.find(s=>s.key===lastTold);let left=all.filter(s=>!had.includes(s.key));if(!left.length){had=[];left=all.filter(s=>s!==was||all.length<2)}
+ const fits=s=>!s.when?1:s.when.includes(day)?2:0,best=max(...left.map(fits));left=left.filter(s=>fits(s)===best);const other=was?left.filter(s=>kin(s)!==kin(was)):[];if(other.length)left=other;
+ const s=left[floor(Math.random()*left.length)];had.push(lastTold=s.key);try{localStorage.told=JSON.stringify(had)}catch(_){}return s}
+function pass(){line('',{time:clock()});const t=now(),i=line.info(),l=lively();if(l!==alive){alive=l;visitT=t+1000*lerp(...LIFE.visit,Math.random());if(at===AV)arm()}if(i.story)return;if(playAll.on()){calmT=visit=0;return}
+ // visit 1: she is on her way in, 2: her story has begun, 3: something came between. When all is calm again she goes, and the numbers are back. A finger makes it a page like any other
+ if(visit&&at!==AV)visit=0;
+ if(visit){const calm=!over&&!set.on&&told==='rest'&&!playing&&!drag&&!loud&&i.state==='rest'&&!i.run;
+  if(visit===1){if(calm&&l&&x===want&&t-slid>900){visit=2;begin(t)}else if(!l||over||set.on||told!=='rest'||playing||t-slid>15000)visit=3}else if(calm){visit=0;go(HOME)}return}
+ if(l&&LIFE.visit[0]&&at===HOME&&!over&&!set.on&&told==='rest'&&!playing&&!drag&&!cue&&!$('v')&&t>=visitT&&t-max(touched,slid)>LIFE.quiet*1000){visitT=t+1000*lerp(...LIFE.visit,Math.random());go(AV);visit=1;return}
+ if(!l||at!==AV||over||set.on||told!=='rest'||playing||line.play.active()){calmT=0;return}if(!calmT)calmT=t;
+ if(!drag&&t>=max(calmT+LIFE.first*1000,nextT)&&t-max(touched,turned,slid)>LIFE.untouched*1000&&i.state==='rest'&&!i.run)begin(t)}
+function begin(t){const s=nextStory();nextT=t+1000*(s.seconds+lerp(...LIFE.between,Math.random()));line('story',{what:s.key});wake()}
+// A finger on the glass ends it at once
+const hushStory=()=>{if(line.info().story){line('rest',{});wake()}};
+// A finger on her: she looks up and winks. Five times: she laughs
+function poke(){wake();const t=now();pokes=pokes.filter(p=>t-p<5000);pokes.push(t);if(told!=='rest'||playing)return;const e=line.info().T;if(pokes.length>4){pokes=[];line('laugh',{})}else line.set({nextBlink:e+.25,glance:1,until:e+1.2});wake()}
+
+// ---- hidden ways to play with her (the engine, line.play, knows them). Only on her page, at rest, while nobody speaks, asks or shows anything. Nothing of it goes to the PC
+const may=()=>at===AV&&x===want&&!over&&!set.on&&!STILL&&told==='rest'&&(cur==='resting'||working)&&!playing&&!covered()&&!loud&&!$('v')&&!first.mor;
+// The finger lets go of her line, whatever it still does on the glass
+const unplay=d=>{line.play.stop(d||.35);if(drag&&drag.play){drag.play=null;drag.way='y'}wake()};
+// Soft notes out of numbers, a moment long, and only while the PC says that Voice is on. n: which string, how far it was pulled
+let ear=null,earT=0;
+const tone=(f,len,vol,late,f2)=>{const o=ear.createOscillator(),v=ear.createGain(),t=ear.currentTime+(late||0);o.type='sine';o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+len);v.gain.setValueAtTime(.0001,t);v.gain.exponentialRampToValueAtTime(vol,t+.008);v.gain.exponentialRampToValueAtTime(.0001,t+len);o.connect(v);v.connect(ear.destination);o.start(t);o.stop(t+len+.02)};
+const hush_=(len,vol,f)=>{const n=floor(ear.sampleRate*len),b=ear.createBuffer(1,n,ear.sampleRate),d=b.getChannelData(0),s=ear.createBufferSource(),q=ear.createBiquadFilter(),v=ear.createGain();for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n)**3;s.buffer=b;q.type='bandpass';q.frequency.value=f;q.Q.value=.8;v.gain.value=vol;s.connect(q);q.connect(v);v.connect(ear.destination);s.start()};
+const SOUND={string:n=>tone([294,247,392,440,330][n]||330,.6,.05),snap:n=>tone(120+90*n,.22,.05,0,90),puff:()=>hush_(.16,.05,900),beat:()=>{tone(70,.14,.09);tone(62,.16,.07,.18)},clap:()=>hush_(.07,.16,1400),hop:n=>tone(196+n*24,.12,.035,0,262+n*30),pop:()=>tone(180,.12,.05,0,360)};
+line.play.sound=(k,n)=>{const A=window.AudioContext;if(!A||!board||!board.voice||!SOUND[k])return;try{ear=ear||new A();if(ear.state!=='running')ear.resume();SOUND[k](n)}catch(_){}clearTimeout(earT);earT=setTimeout(()=>{if(ear)ear.suspend()},2500)};
+
+// ---- Play everything (show/round.js): her stories, what else is drawn on her page, how she listens, thinks, speaks and asks, and those of the hidden plays that need no finger to follow
+let voiced=false;const alone1=()=>!covered()&&!loud&&!set.on&&!$('v')&&!document.hidden&&(cur==='resting'||working);
+playAll.of=(()=>{const calm=()=>{const i=line.info();return x===want&&i.state==='rest'&&!i.run&&!i.mixing},rest=()=>{playing=null;tell();wake()};
+ const state=(s,ms)=>({film:s.state+(s.what?' '+s.what:''),ms:ms||s.seconds*1000,seen:()=>calm()&&(playing=s,told='',tell(),true),off:rest}),touch=(film,at,hold,ms)=>({film,ms,seen:()=>calm()&&!!line.play.down(...at())&&(setTimeout(()=>playAll.on()&&line.play.up(...at()),hold),wake(),true),over:()=>!line.play.active(),off:()=>{line.play.stop(.35);wake()}});
+ return{list:()=>STILL?[]:[...line.stories.map(s=>({film:s.key,story:true,ms:s.seconds*1000+4000,seen:()=>calm()&&line('story',{what:s.key})&&(wake(),true),over:()=>line.info().story!==s.key,off:hushStory})),
+   ...Object.values(SCENE).map(s=>state(s)),...[...VOICE?['listen','think','speak','waits']:[],'laugh','time'].map(n=>state({state:n},5000)),
+   {film:'hand',ms:9000,seen:()=>calm()&&line.play.hand()&&(wake(),true),over:()=>!line.play.active(),off:()=>{line.play.stop(.35);wake()}},touch('boop',()=>line.play.nose(),80,9000),touch('dog',()=>[690,402],3700,9000),{film:'agents',ms:ag.demo.ms,go(){go(AGE);ag.demo(true)},off(){ag.demo(false);if(at===AGE)go(AV)}}].map(s=>(s.wait=6000,s)),        // the line may still be on its way back to her from the one before
+  before(){closeSet();if(!alone1())return 0;curtain();cue=null;opened=false;visit=0;stay=0;settle();line.play.stop(.25);hushStory();voiced=!!(board&&board.voice);go(AV);return 1000},
+  free:()=>alone1()&&!(voiced&&!(board&&board.voice)),
+  after(tap){if(tap)touched=now();if(at===AV||at===AGE)go(HOME);wake()}}})();
+
+// ---- a video: the player is show/player.js, seen here through its own element
+const seer=new MutationObserver(()=>wake());
+new MutationObserver(()=>{const v=$('v');if(v===film)return;film=v;seer.disconnect();if(v){seer.observe(v,{attributes:true,attributeFilter:['class']});for(const k of ['timeupdate','seeking','play','pause'])v.querySelector('video').addEventListener(k,()=>wake());closeSet()}settle();if(!v)arm()}).observe(document.body,{childList:true});
+window.videos=l=>{shelf=arr(l).filter(v=>v&&/^[\w-]{1,100}$/.test(v.id)).map(v=>({id:v.id,name:clean(v.name,60),part:clean(v.part,20),day:clean(v.day,10),time:clean(v.time,10),seconds:+v.seconds||0}));when('shelf',()=>refresh('videos'));return true};
+// auto: the PC started it, so it ends when Voice goes off
+window.playVideo=(id,auto)=>{if(!shelf.some(v=>v.id===id))return false;const talks=cur!=='resting'&&!working;curtain();closeSet();stay=0;hush();seen[id]=1;try{localStorage.seen=JSON.stringify(seen)}catch(_){}player('videos/'+id+'.mp4');const v=$('v');v.auto=!!auto;if(talks||asked)v.cmd('hold');refresh('videos');return true};
+// A video that was held goes on once nobody speaks or asks
+function goOn(){const v=$('v');if(v&&!covered()&&(cur==='resting'||working))v.cmd('release')}
+window.openPage=p=>{const n=p==='today'||p==='past'?VID:p==='sessions'?SES:p==='agents'?AGE:0;if(!n)return false;curtain();closeSet();if($('v'))$('v').cmd('stop');if(n===VID){tab=p==='past'?1:0;vp=0}else firstList();
+ if(!covered()&&!loud){stay=0;settle()}
+ // While she is in, this is where the user comes back to; under an answer or a question the page changes unseen
+ if(at===AV&&(opened||covered()||cur!=='resting'&&!working)){ret=n;opened=true}else{opened=false;go(n);if(!over)change(PAGES[n-1])}return true};
+// The Show hears its own video, and only the PC can tell that from the user: with nobody asking, a video stands still
+let told8=Date.now(),alone=false;setInterval(()=>{const v=$('v');if(v&&v.state()==='on'&&Date.now()-told8>8000){alone=true;v.cmd('hold')}},1000);
+window.poll=()=>{told8=Date.now();if(alone){alone=false;goOn()}const v=$('v'),t=now();if(set.on)touched=t;tell();pass();if(playing||playAll.on()||v||drag||cur!=='resting'||covered()||over||at===SES||at===VID||at===AGE)stirT=t;const o=taps.map(p=>{const a={do:p.do,age:round(t-p.t)};if(p.id)a.id=p.id;if(p.n)a.n=p.n;return a});taps=[];
+ return JSON.stringify({taps:o,film:v?v.state():'gone',auto:!!(v&&v.auto),acts:!!playing||playAll.on(),rests:t-max(stirT,touched)>60000,page:over==='talk'?'rachel':NAMES[at]})};
+
+// ---- the board and the numbers
+window.sessions=b=>{if(!b||!Array.isArray(b.sessions))return false;const n=b.note&&b.note.n,had=!!board;board={voice:!!b.voice,sessions:b.sessions.filter(s=>s&&s.id).map(s=>VOICE?s:{...s,chosen:false}),closed:Array.isArray(b.closed)?b.closed.filter(s=>s&&s.id):null};
+ if(had&&n!=null&&n!==noteN)tellHim(clean(b.note.text,160));else if(!b.note&&noteN!=null&&noted())noteTo=0;noteN=n??noteN;
+ // A hold goes on through a new board, unless that board took away what the user is holding
+ if(hold&&!hold.b.closest('#talk')){const s=board.sessions.find(s=>s.id===hold.id);if(!board.voice||hold.do!=='reopen'&&(!s||!arr(s.can).includes(hold.do)||hold.do==='yes'&&(!asks(s)||String(s.ask.n)!==String(hold.n))))letHoldGo()}
+ if(!view&&!drag)renew();else when('board',renew);refresh('numbers');tell();return true};
+window.numbers=n=>{const v={};KEYS.forEach(k=>{const t=n&&n[k];v[k]=t==null?'':clean(t,12)});      // '' is a number that nobody gives: the page closes the gap
+ const d=/^(\d+) of (\d+)$/.exec(v.sprintDay),m=/^(\d+:\d\d) ([AP]M)$/.exec(v.nextMeeting);
+ v.day=d?+d[1]:0;v.days=d?clamp(+d[2],1,15):0;v.time=m?m[1]:'';v.half=m?m[2]:'';v.none=v.nextMeeting==='none left';v.needs=/^[1-9]\d*$/.test(v.waiting);v.video=!!(n&&n.video);N=v;numT=Date.now();
+ // The Show's own clock runs on UTC: the PC sends its minutes ahead of UTC
+ if(n&&n.offset!=null&&isFinite(n.offset))shift=(+n.offset+new Date().getTimezoneOffset())*60000;when('numbers',()=>refresh('numbers'));when('shelf',()=>refresh('videos'));refresh('clock');tell();return true};
+let minute='';const tick=()=>{refresh('numbers');if(minute!==clock()){minute=clock();refresh('clock',true);refresh('videos')}if(view)when('minutes',redo);const v=$('v');if(v&&v.state()==='held'&&(covered()||cur!=='resting'&&!working))v.cmd('hold')};setInterval(tick,15000);         // "12 min" becomes 13, and a hold on a video lasts as long as what it waits for
+
+// ---- Settings, over the page. It goes by its cross, by a tap beside it, and after a minute without one
+let setT=0,comeT=0;const set={on:false};
+const closeSet=()=>{if(!set.on)return;clearTimeout(setT);clearTimeout(comeT);set.on=setOpen=false;coming=null;settle()};
+const stayOpen=()=>{clearTimeout(setT);setT=setTimeout(closeSet,60000)};
+// The PC puts the page of another one here, so this one only asks and waits. After 12 seconds it is late, and what was asked is taken back
+const choose=id=>{setOpen=false;if(id!==WHO.now&&WHO.all.some(a=>a.id===id)){push({do:'assistant',n:id});const c=coming={id,late:false};clearTimeout(comeT);comeT=setTimeout(()=>{if(coming!==c)return;c.late=true;taps=taps.filter(t=>t.do!=='assistant');change('settings')},12000)}change('settings')};
+
+// ---- ink
+const ink=(b,dx)=>{const {X,Y,W:Z,C}=b,n=b.n;if(dx){g.save();g.translate(dx,0)}line.eyes(g,X,Y,n,i=>C[i]>112?(C[i]-104)>>4:0);if(dx)g.restore();let open=false,lw=-1,lc=-1,mx=X[0]+dx,my=Y[0];for(let i=1;i<n-1;i++){const nx=(X[i]+X[i+1])/2+dx,ny=(Y[i]+Y[i+1])/2,w=Z[i];if(w<1||C[i]>112&&C[i]<160){if(open){g.stroke();open=false}mx=nx;my=ny;lw=-1;continue}
+  const v=abs(w-lw)<.4?lw:round(w*2)/2;if(v!==lw||C[i]!==lc||!open){if(open)g.stroke();g.beginPath();g.moveTo(mx,my);g.lineWidth=lw=v;if(C[i]!==lc)g.strokeStyle=COL[lc=C[i]];open=true}g.quadraticCurveTo(X[i]+dx,Y[i],nx,ny);mx=nx;my=ny}if(open){g.lineTo(X[n-1]+dx,Y[n-1]);g.stroke()}};
+const measure=b=>{lens[0]=0;for(let i=1;i<b.n;i++)lens[i]=lens[i-1]+hypot(b.X[i]-b.X[i-1],b.Y[i]-b.Y[i-1]);return lens[b.n-1]};
+const even=(b,o)=>{const n=b.n,L=lens,t=measure(b);for(let k=0,i=0;k<M;k++){const s=t*k/(M-1);while(i<n-2&&L[i+1]<s)i++;const f=L[i+1]>L[i]?(s-L[i])/(L[i+1]-L[i]):0;o.X[k]=lerp(b.X[i],b.X[i+1],f);o.Y[k]=lerp(b.Y[i],b.Y[i+1],f);o.W[k]=b.W[i];o.C[k]=b.C[i]}o.n=M;return o};
+// the pen comes in from the left; what it has not drawn yet is a thread straight to the right edge
+const pen=(b,u)=>{const n=b.n,L=lens,s=measure(b)*u;let i=1;while(i<n-1&&L[i]<s)i++;const x=b.X[i],y=b.Y[i],j=max(0,i-2),dx=x-b.X[j],dy=y-b.Y[j],q=hypot(dx,dy)||1,d=hypot(W-x,B-y),m=max(8,round(d/9)),k1=min(d,220),k2=min(d,420);let c=i+1;for(let k=1;k<=m&&c<MOST;k++){const v=k/m,v2=v*v,v3=v2*v,a=2*v3-3*v2+1,e=v3-2*v2+v,f=v3-v2,X=a*x+e*dx/q*k1+(1-a)*W+f*k2;b.X[c]=X;b.Y[c]=a*y+e*dy/q*k1+(1-a)*(B+swell(W))+(k<m?swell(X)*v*(1-v)*2:0);b.W[c]=6;b.C[c++]=0}b.n=c};
+const PEN={numbers:1.25,sessions:1,videos:1.1,clock:1.1};
+const build=(name,dx)=>{const p=pg[name];P=p.buf;P.n=0;ox=dx;photos=[];LINE[name]();if(!p.mor&&PEN[name]&&!STILL){const u=(p.t0<0?0:T-p.t0)/PEN[name];if(u<1)pen(P,.001+.999*(u<0?0:1-(1-u)**1.7))}return P};
+const morph=(b,m)=>{const e=(T-m.t)/m.d;if(e>=1||STILL)return null;const A=m.b,Z=even(b,tmp),u=sm(e),v=1-exp(-6*e)*(1-e);for(let i=0;i<M;i++){const w=lerp(v,u,.5+.5*sin(i*.004));Z.X[i]=lerp(A.X[i],Z.X[i],w);Z.Y[i]=lerp(A.Y[i],Z.Y[i],w);if(w<.5){Z.W[i]=A.W[i];Z.C[i]=A.C[i]}}return Z};
+const grab=name=>{if(STILL)return null;if(name==='first'){const q=line.pts(),b=first.buf;b.n=min(MOST,q.length);for(let i=0;i<b.n;i++){b.X[i]=q[i][0];b.Y[i]=q[i][1];b.W[i]=q[i][2]<.4?0:6*q[i][2];b.C[i]=EYE(q[i][3])}return b.n>2?even(b,buf()):null}const b=pg[name].last;return b&&b.n>2?even(b,buf()):null};
+
+// ---- moving about
+const here=()=>at?PAGES[at-1]:'first';
+const paint=(name,how)=>{const p=pg[name],o=HTML[name](),s=typeof o==='string'?o:o.map(e=>e.outerHTML).join('');if(how==='still'&&s===p.sig)return;p.sig=s;if(o===s)p.el.innerHTML=o;else p.el.replaceChildren(...o);for(const e of p.el.querySelectorAll('.t,.m'))if(e.fit)fit(e,e.fit[0],e.fit[1]);p.t=[...p.el.querySelectorAll('.t')].map((e,i)=>({e,d:how?p.mor&&(name==='sessions'||name==='settings')?.2+i*.008:.06+i*.015:.1+(parseFloat(e.style.left)||0)/1900+i*.012,a:-1}));p.tt=T;p.quiet=how==='still'||STILL};
+// what its line looks like: when that changes, the old one bends into the new one
+const shape=name=>name==='sessions'?JSON.stringify([list,lp,one,more,!view,view&&(one?view.sessions.filter(s=>s.id===one).map(kind):list==='shut'?arr(view.closed).map(s=>s.id):view.sessions.map((s,i)=>[rank(s),i,s.id,kind(s)]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]))]):name==='settings'?[setOpen,setPage,!!coming,coming&&coming.late].join('|'):name==='videos'?[tab,day,vp,shown().length].join('|'):name==='clock'?clock():JSON.stringify([cols(),N.day,N.days,cols().length?'':clock()]);
+const front=name=>pg[name].on&&(name==='settings'?over===name:!over);
+function refresh(name){const p=pg[name];if(!front(name))return;if(shape(name)!==p.line)return change(name);const was=p.sig;paint(name,'still');if(p.sig!==was)wake()}
+function change(name){const p=pg[name];if(!front(name))return wake();const b=grab(name);p.mor=b?{b,t:T,d:.55}:null;p.t0=T-9;p.line=shape(name);paint(name,'new');wake()}
+function go(n){n=clamp(n,0,LAST);if(n!==at)letHoldGo();clearTimeout(awayT);if(n===SES&&at!==SES){cameIn=now();setTimeout(redo,4050);look()}if(n!==SES&&n!==AV){clearTimeout(firstT);firstT=setTimeout(()=>{if(at!==SES&&at!==AV)firstList()},320)}
+ if(n!==AV)line.play.stop(.25);if(n!==at){wob.v+=60;cameUp=slid=now()}if(n!==AV)awayT=setTimeout(()=>{if(at!==AV&&told==='rest'){line('rest',{time:clock()});tidy()}},500);at=n;want=-n*W;if(n===HOME)opened=false;if(over||STILL)x=want;arm();wake()}
+// What stands in front: the talk, else a video, else nothing. The one place where that changes
+function settle(){const up=talkUp()&&!playing,next=up?'talk':film&&film.isConnected?'player':set.on?'settings':null;if(next===over)return wake();line.play.stop(.25);const b=grab(over||here());over=next;cameUp=now();letHoldGo();
+ $('shade').style.display=root.style.display=next==='talk'?'block':'none';if(next!=='talk'){flagSig=wordSig=footSig='';beads=[];root.querySelectorAll('.bd').forEach(e=>e.remove());litK='';unpick()}else talk();
+ for(const n of [...PAGES,'settings'])pg[n].el.style.display='none';pg.settings.on=next==='settings';if(next==='settings'){const p=pg.settings;p.mor=b?{b,t:T,d:.6}:null;p.t0=T-9;p.line=shape('settings');p.el.style.display='';paint('settings','new')}else{pg.settings.el.textContent='';pg.settings.last=null}if(next==='settings');else if(next){pg[next].mor=b?{b,t:T,d:.6}:null;pg[next].last=null;if(next==='player')ctl.x=ctl.v=0}else if(at===AV)first.mor=b?{b,t:T,d:.6}:null;else{x=want;const n=here(),p=pg[n];p.on=true;p.mor=b?{b,t:T,d:.6}:null;p.t0=T-9;p.line=shape(n);paint(n,'new')}if(!next)arm();wake()}
+
+// ---- what a tap does
+const DO={
+ open(){if(at===SES){firstList();change('sessions')}else openPage('sessions')},vids(){openPage('today')},shut(){list='shut';lp=0;push({do:'closed'});if(board)view=board;change('sessions')},more(){lp++;change('sessions')},
+ one(id){one=id;more=false;piece=0;untie=0;cameUp=now();change('sessions')},back(){if(more)more=false;else one='';piece=0;if(!one&&board)view=board;cameUp=now();change('sessions')},rest(){more=true;piece=0;cameUp=now();change('sessions')},flip(){turnPage(1)},off(){tellHim(ONLY)},
+ today(){tab=0;vp=0;change('videos')},past(){tab=1;vp=0;change('videos')},vmore(){vp=(vp+1)%ceil(shown().length/3);change('videos')},dprev(){const d=past();day=d[d.indexOf(day)+1]||day;vp=0;change('videos')},dnext(){const d=past();day=d[d.indexOf(day)-1]||day;vp=0;change('videos')},
+ play(_,e){playVideo(e.who)},her(){winkT=smileT=T;hair.v+=3;if(at===HOME)setTimeout(()=>{if(at===HOME&&!over&&!drag)go(AV)},420)},
+ lit(_,e){pick(e.who)},others(){moreAt++;linger(180000);talk()},hush(){if(!said)return;push({do:'hush'});hush()},resend(n){push({do:'resend',n:+n});linger(180000);foot.replaceChildren(el('span','say dim','Sending...'));setTimeout(()=>{footSig='';talk()},4000)},
+ askmore(){if(!asked||!asked.parts)return;asked.at=(asked.at+1)%asked.parts.length;cameUp=now();linger(180000);talk()},
+ cog(){if(set.on)return closeSet();if(over)return;set.on=true;setOpen=false;setPage=0;coming=null;stayOpen();settle()},assist(){if(coming&&!coming.late)return;coming=null;setOpen=!setOpen;setPage=0;change('settings')},setmore(){setPage++;change('settings')},all(){playAll.start()},pick(id){choose(id)}};
+const turnPage=d=>{if(one){const e=pg.sessions.el.querySelector('[data-do=flip]');if(!e)return;piece+=d}else{const n=pagesNow();if(lp+d<0||lp+d>=n)return;lp+=d}change('sessions')};
+
+// ---- the user's finger. Yes, Stop and Reopen want it to stay for a second: water taps too
+// What a word does: a thing for the PC, or something on this page. Voice off: nothing goes out
+const deed=b=>b.dataset.do.split(':')[0],out=k=>k==='reopen'||Object.hasOwn(LABEL,k);
+function does(b){const k=deed(b);if(b.closest('#talk')&&(k==='yes'||k==='no')){push({do:k,n:b.dataset.n});return answered(k)}if(!out(k))return DO[k](b.dataset.id??b.dataset.do.slice(k.length+1),b);if(!board||!board.voice)return DO.off();if(sent[k+'|'+b.dataset.id])return;send(k,b.dataset.id,b.dataset.n)}
+function holdOn(b){relax=false;const k=deed(b);hold={b,do:k,id:b.dataset.id,n:b.dataset.n,t0:now(),t:setTimeout(()=>{hold=null;relax=true;b.classList.remove('held','press');if(drag)drag.b=null;does(b)},1000)};b.classList.add('held');wake()}
+function letHoldGo(){if(!hold)return;clearTimeout(hold.t);hold.b.classList.remove('held','press');hold=null;relax=true}
+const press=on=>{if(drag&&drag.b)drag.b.classList.toggle('press',on)};
+document.addEventListener('pointerdown',e=>{if(!e.isPrimary){if(line.play.active())unplay();return}visit=0;const waves=line.info().story==='wave';hushStory();if(drag){letHoldGo();press(false)}let b=e.target.closest&&e.target.closest('[data-do]');if(b&&!b.dataset.do)b=null;touched=now();arm();if(set.on)stayOpen();drag={id:e.pointerId,x:e.clientX,y:e.clientY,from:x,way:'',pts:[[e.timeStamp,e.clientX]],b,dead:false};
+ // What came up a moment ago gets no tap that was meant for what stood there before
+ if(now()-cameUp<400){drag.b=null;drag.dead=true}drag.waves=waves;if(!drag.b&&!drag.dead&&may())drag.play=line.play.down(e.clientX,e.clientY,e.timeStamp/1000);press(true);if(drag.b&&HOLD[deed(b)]&&(b.closest('#talk')||board&&board.voice&&!sent[deed(b)+'|'+b.dataset.id]))holdOn(b);wake()});
+document.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(drag.b&&HOLD[deed(drag.b)]){const r=drag.b.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)letHoldGo();return}
+ if(drag.play){if(drag.way==='play'&&(e.clientX<0||e.clientX>W||e.clientY<0||e.clientY>H))return unplay();if(line.play.move(e.clientX,e.clientY,e.timeStamp/1000)){drag.way='play';wake();return}}
+ if(!drag.way){if(abs(dx)<12&&abs(dy)<12)return;press(false);drag.way=abs(dx)>abs(dy)*1.2?'x':'y';if(drag.way==='x')try{document.documentElement.setPointerCapture(e.pointerId)}catch(_){}}if(drag.way!=='x')return;drag.pts.push([e.timeStamp,e.clientX]);if(drag.pts.length>6)drag.pts.shift();if(over)return;
+ let n=drag.from+dx;if(n>0)n*=.2;if(n<-LAST*W)n=-LAST*W+(n+LAST*W)*.2;x=n;slid=now();wake()});
+function up(e){if(!drag||e.pointerId!==drag.id)return;const short=!!hold;letHoldGo();press(false);const d=drag;drag=null;touched=now();if(!played(e,d))finger(e,d,short);if(due1)redo();later();wake()}
+// true: it was a play. A tap on her nose is one of the five that make her laugh, too
+function played(e,d){if(!d.play)return false;const used=line.play.up(e.clientX,e.clientY,e.type==='pointercancel');if(d.way==='x'||!used)return d.way==='play';calmT=now();if(d.play==='nose'&&!d.way)pokes.push(now());return true}
+function finger(e,d,short){const dx=e.clientX-d.x,dy=e.clientY-d.y,a=d.pts[0],z=d.pts[d.pts.length-1],v=z[0]>a[0]?(z[1]-a[1])/(z[0]-a[0]):0;if(e.type==='pointercancel')return;
+ if(d.b&&!d.way){if(HOLD[deed(d.b)]){if(short&&!d.b.closest('#talk'))tellHim('Hold it for a second')}else if(d.b.isConnected)does(d.b);return}
+ if(over==='settings'){if(!d.way&&!d.dead)closeSet();return}
+ if(over==='talk'){if(d.way==='x'&&abs(dx)>60){if(said&&said.parts){const n=clamp(part+(dx<0?1:-1),0,said.parts.length-1);clearTimeout(turnT);if(n!==part){part=n;talk()}}else if(!covered()&&!loud){stay=0;settle()}}return}
+ if(over)return;
+ if(!d.way){if(d.dead)return;if(at===AV&&d.waves)setTimeout(()=>{if(may()&&!drag&&line.play.hand())wake()},520);else if(at===AV&&d.x<420)poke();else if(at===HOME){want=110-W;wake();setTimeout(()=>{if(!drag&&at===HOME)want=-W;wake()},420)}return}         // the first page looks round the corner, so the swipe is found without being told
+ if(d.way==='y'){if(abs(dy)<40)return;const s=dy<0?1:-1;if(at===SES)turnPage(s);else if(at===VID){const m=clamp(vp+s,0,max(0,ceil(shown().length/3)-1));if(m!==vp){vp=m;change('videos')}}return}
+ const far=abs(dx)>W*.25||abs(dx)>70&&abs(v)>.4&&v*dx>0,n=far?clamp(at+(dx<0?1:-1),0,LAST):at;if(far){opened=false;came=null;const p=playing;if(p){clearTimeout(playT);playing=null;tell()}}go(n)}
+document.addEventListener('pointerup',up);document.addEventListener('pointercancel',up);document.addEventListener('contextmenu',e=>e.preventDefault());
+
+// ---- one picture
+let raf=0,last=0,edgeY=null,swipeV=0,kept=0,napT=0;
+// Something may move now: at least for so many ms it is looked at
+const wake=ms=>{clearTimeout(napT);kept=max(kept,now()+(ms||700));if(!raf)raf=requestAnimationFrame(frame)};
+// Settings cover it all; a video without its controls shows only how far it is, four times a second, when the player says so
+const still=()=>STILL||over==='player'&&!ctl.g&&ctl.x<.02&&!pg.player.mor;
+const sheShows=()=>!over&&x>-W,hers=()=>sheShows()?line.info().state:'';
+const onGlass=()=>drag||hold||relax||x!==want,touches=()=>onGlass()||first.mor||over==='player'||(p=>p&&(p.mor||over!=='talk'&&(p.t0<0||T-p.t0<2.5)))(pg[over||here()])&&(over||x<0);
+const talking=()=>(over==='talk'||sheShows())&&['listening','thinking','speaking'].includes(cur)&&!(working&&cur==='thinking');
+// Is anything on its way? line.still() answers for her page, the rest is here
+const moves=()=>now()<kept||touches()||talking()||sheShows()&&!line.still()||flow>.01||T-smileT<1.7||T-winkT<.5||T-tickT<2.5||now()-yesT<2500||RP.length&&T-RP[RP.length-1][0]<2||over==='talk'&&beads.some(b=>T-b.t0<1||T-b.born<1)||lit&&T-lit.t0<1||springs.some(q=>(q!==swing||at===VID)&&(abs(q.x-q.g)>.006*max(1,abs(q.g))||abs(q.v)>.03));
+function sleep(){last=0;clearTimeout(napT);let d=lerp(...RATE.blink,Math.random());const her=sheShows();if(her){d=line.still();line.nap()}else if(x<=-W&&!over&&(at===LAST||at===AGE)||over==='player')return;napT=setTimeout(()=>{if(!her)blink=T+.1;wake(200)},min(d,3600)*1000)}
+function frame(t){raf=0;if(document.hidden){last=0;return}if(film)ctl.g=film.classList.contains('on')?1:0;
+ const most=onGlass()?RATE.touch:talking()||line.play.active()?RATE.talk:touches()?RATE.touch:RATE.scene;if(t>last&&t-last<1000/most-5){raf=requestAnimationFrame(frame);return}
+ const s=still(),dt=s?0:last?clamp((t-last)/1000,0,.1):1/60;last=s?0:t;step(dt);if(still())return;if(moves())raf=raf||requestAnimationFrame(frame);else sleep()}
+function step(dt){T+=dt;{const f=touches()||talking()||relax?1:0;flow+=(f-flow)*(1-exp(-dt*3));S+=dt*flow}const x0=x;if(STILL){x=want+(drag&&drag.way==='x'?x-want:0);first.mor=null;for(const n in pg){pg[n].mor=null;pg[n].t0=T-99}for(const s of springs){s.x=s.g;s.v=0}}
+ if(!drag||drag.way!=='x'){x+=(want-x)*(1-exp(-dt*9));if(abs(want-x)<.4||STILL)x=want}const v=dt?(x-x0)/max(dt,.001):0;if(dt){swing.v+=clamp(-(v-swipeV)*.0009,-.4,.4);swipeV=v}wob.g=clamp(abs(v)/260,0,9);lean.g=clamp(-v/16000,-.12,.12);
+ if(hold)untie=min(1,(now()-hold.t0)/1000);else if(relax){untie=max(0,untie-dt*3);if(!untie||STILL){relax=false;untie=0}}
+ // her face, small
+ const talks=over==='talk',sp=talks&&!!said&&cur==='speaking',hears=talks&&cur==='listening',s4=T*4.6,k=floor(s4),bab=(T%3.1>2.6?0:1)*sin((s4-k)*Math.PI)*(.35+.65*(abs(sin(k*12.9898)*43758.5453)%1));mouth+=((sp?bab:hears?.55+.45*sin(T*5)*sin(T*2.3):0)-mouth)*(1-exp(-dt*20));const mo=sp?clamp(mouth,0,1):0;E[1].g=mo<.5?mo*2:2-mo*2;E[2].g=clamp(mo*2-1,0,1);
+ if(T>blink)blink=T+2.4+Math.random()*3;E[0].g=T-winkT<.3||blink-T<.1?1.1:0;const need=talks?!!asked:N.needs&&at&&at<3;E[3].g=need&&sin(S*.8)>.2?.9:0;E[4].g=sp?.2:T-smileT<1.6?1:.3;gl.g=need?0:sin(S*.45)>.6?1:sin(S*.31)<-.8?-.8:0;hair.g=lean.g;if(sp)lean.g=.015*sin(T*1.7);
+ if(dt){const n=max(1,ceil(dt*200)),d=dt/n;for(const s of springs)for(let i=0;i<n;i++){s.v+=(s.w*s.w*(s.g-s.x)-2*s.z*s.w*s.v)*d;s.x+=s.v*d}}wave+=((film&&film.state()==='on'?1:0)-wave)*(dt?1-exp(-dt*7):0);if(STILL)wave=1;
+ // which pages can be seen
+ g.setTransform(DPR,0,0,DPR,0,0);g.clearRect(0,0,W,H);g.lineCap=g.lineJoin='round';let engine=false;edge=0;
+ if(!over&&x>-W){if(told==='listen'){hear.level=.46+.14*sin(T*2.1)+.08*sin(T*5.3);line('listen',hear)}line.step(dt||1e-4);engine=true;if(first.mor){const m=morph(grabbed(),first.mor);if(m){ink(m,x);engine=false}else first.mor=null}}          // nobody tells how loud the user is: a calm wave says that it listens
+ const c=line.canvas,cs=engine?'block':'none';if(c.style.display!==cs)c.style.display=cs;if(engine)c.style.transform='translateX('+x.toFixed(1)+'px)';edgeY=engine&&x<0?line.edge():null;
+ for(let i=0;i<PAGES.length;i++){const n=PAGES[i],p=pg[n],dx=(i+1)*W+x,on=!over&&dx<W&&dx>-W;if(!on){if(p.on&&(!over||n!==here())){p.on=false;p.t0=-1;p.mor=null;p.el.textContent='';p.sig='';p.el.style.display='none'}continue}
+  if(p.el.style.display)p.el.style.display='';if(!p.on){p.on=true;p.t0=-1;p.line=shape(n);paint(n)}if(p.t0<0&&abs(dx)<W*.72){p.t0=T;p.tt=T}const s=dx.toFixed(1);if(p.dx!==s){p.dx=s;p.el.style.transform='translateX('+s+'px)'}onePage(n,dx,i)}
+ if(over){onePage(over,0,9);if(over==='talk')drawBeads()}cogStep();if(at===AGE)ag.wake()}
+const grabbed=()=>{const q=line.pts(),b=first.buf;b.n=min(MOST,q.length);for(let i=0;i<b.n;i++){b.X[i]=q[i][0];b.Y[i]=q[i][1];b.W[i]=q[i][2]<.4?0:6*q[i][2];b.C[i]=EYE(q[i][3])}return b};
+function onePage(n,dx,i){const p=pg[n];ox=(i+1)*W;edge=0;if(i===0&&edgeY!=null)edge=edgeY-B-swell(0);let b=build(n,ox);const hung=photos;if(p.mor){const m=morph(b,p.mor);if(m)b=m;else p.mor=null}
+ if(n==='videos')hung.forEach(([v,c,ca,sa],j)=>{const a=STILL?1:p.mor?sm((T-p.mor.t-.2)/.35):p.t0<0?0:sm((T-p.t0-.45-j*.2)/.3);if(a<.02)return;const f=photo(v.id);g.save();g.transform(ca,sa,-sa,ca,c+dx,92);if(f.c){g.globalAlpha=a*(STILL?1:sm((T-f.t)/.3));g.drawImage(f.c,-135,35,270,132)}else{g.globalAlpha=.62*a;g.beginPath();g.rect(-133,37,266,128);g.clip();standIn(v,T*.6+j*2)}if(!seen[v.id]){g.globalAlpha=a;g.fillStyle='#000';g.beginPath();g.arc(112,58,13,0,TAU);g.fill();g.fillStyle=FULL[1];g.beginPath();g.arc(112,58,9,0,TAU);g.fill()}g.restore()});
+ ink(b,dx);if(b===p.buf)p.last=b;else{const L=p.last=p.keep||(p.keep=buf());L.n=b.n;L.X.set(b.X.subarray(0,b.n));L.Y.set(b.Y.subarray(0,b.n));L.W.set(b.W.subarray(0,b.n));L.C.set(b.C.subarray(0,b.n))}
+ const t=p.t0<0?-1:T-p.tt;for(const q of p.t){const a=p.quiet?1:sm((t-q.d)/.22),s=a>.995?1:round(a*100)/100;if(q.a!==s){q.a=s;q.e.style.opacity=s}}}
+
+// ---- start
+document.addEventListener('visibilitychange',()=>wake());numbers({});videos([]);line('rest',{working:0,waits:0,time:clock()});tidy();told='rest';sig='0|0';if(STILL)line.set({auto:false});go(HOME);cameUp=-9999;tick();
+window.hearing={on:()=>cur==='listening',push};
+})();
+{{hold}}
+</script></body></html>

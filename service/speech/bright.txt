@@ -1,0 +1,1 @@
+So, there's this new skill in our repo, and honestly, it's saved me a lot of time. You just ask it a question, in plain English, and it goes and finds the right log for you. Let me show you.

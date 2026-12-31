@@ -1,0 +1,171 @@
+# The Talk It Done dashboard. Built-in cards only. docs/home-assistant-setup.md, step 6, says where to paste it.
+# Session names, spoken words and Claude's answers are text from outside. `safe` below turns every character that is not a
+# letter, a digit, a space or a comma into its code number, so none of it can become a tag, a link, a picture or a heading.
+title: Talk It Done
+views:
+  - title: Talk It Done
+    path: talk-it-done
+    icon: mdi:account-voice
+    type: sections
+    max_columns: 3
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Voice
+            icon: mdi:microphone
+            badges:
+              - type: entity
+                entity: sensor.talk_it_done_pc
+                name: PC
+                icon: mdi:laptop
+                show_state: true
+                state_content: [name, state]
+          - type: markdown
+            visibility: [{ condition: state, entity: sensor.talk_it_done_pc, state: offline }]
+            text_only: true
+            grid_options: { columns: full }
+            content: <ha-alert alert-type="warning" title="The PC is not connected">Nothing you say is sent. It comes back by itself when the PC is on and its Talk It Done service runs. On the PC, <code>scripts/doctor</code> says what is wrong.</ha-alert>
+          - type: markdown
+            visibility: [{ condition: state, entity: sensor.talk_it_done_pc, state: session_list_stale }]
+            text_only: true
+            grid_options: { columns: full }
+            content: <ha-alert alert-type="warning" title="No list of sessions">The PC is connected, but it finds no Claude Code sessions folder. Start Claude Code there once.</ha-alert>
+          - type: tile
+            entity: switch.talk_it_done_voice
+            name: Voice control
+            icon: mdi:microphone
+            color: green
+            vertical: true
+            grid_options: { columns: full, rows: 3 }
+            tap_action: { action: toggle }
+            icon_tap_action: { action: toggle }
+            hold_action: { action: more-info }
+            features:
+              - type: toggle
+          - type: markdown
+            text_only: true
+            grid_options: { columns: full }
+            content: >-
+              {% set voice = states.switch.talk_it_done_voice %}
+              {% if voice is none or voice.state == 'unavailable' %}
+              <ha-alert alert-type="error" title="Talk It Done is not running in Home Assistant">Look at Settings, Devices and services, Talk It Done.</ha-alert>
+              {% elif voice.state == 'on' %}
+              {{ 'On. It switches itself off at ' ~ voice.attributes.until ~ '.' if voice.attributes.until else 'On until you switch it off.' }}
+              {% else %}
+              Off. Nothing is sent to Claude and nothing is spoken.{% if is_state('switch.talk_it_done_voice_by_the_clock', 'on') %} It comes on by itself at {{ states('time.talk_it_done_voice_from')[:5] }}.{% endif %}
+              {% endif %}
+          - type: tile
+            entity: number.talk_it_done_voice_stays_on_for
+            name: Outside its hours, stays on for (0 = until switched off)
+            icon: mdi:timer-outline
+            hide_state: true
+            grid_options: { columns: full }
+            features:
+              - type: numeric-input
+                style: buttons
+          - type: tile
+            entity: number.talk_it_done_a_pause_ends_a_request_after
+            name: A pause ends a request after
+            icon: mdi:account-voice
+            hide_state: true
+            grid_options: { columns: full }
+            features:
+              - type: numeric-input
+                style: buttons
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Sessions
+            icon: mdi:console
+          - type: markdown
+            grid_options: { columns: full }
+            content: >-
+              {% macro safe(text, longest) %}{% for c in text | default('', true) | string | regex_replace('[\s\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]+', ' ') | trim | truncate(longest, false, '\u2026') %}{{ c if c.isalnum() or c in ' ,' else '&#%d;' | format(c | ord) }}{% endfor %}{% endmacro %}
+              {% set sessions = state_attr('sensor.talk_it_done_pc', 'sessions') or [] %}
+              {% for s in sessions %}
+              <ha-icon icon="mdi:{{ 'microphone' if s.voice == 'yes' else 'microphone-off' }}"></ha-icon> <b>{{ safe(s.name, 80) }}</b>{{ ' (selected)' if s.selected }}<br>{{ safe((s.state[:1] | upper) ~ s.state[1:], 60) }}. {{ 'Voice can reach it.' if s.voice == 'yes' else 'Voice gets its status only.' }}{{ ' One request is waiting for it.' if s.held }}{{ '\n\n' }}
+              {% else %}
+              {{ 'No sessions are running on the PC.' if states('sensor.talk_it_done_pc') in ['connected', 'session_list_stale'] else 'The sessions show here when the PC is connected.' }}
+              {% endfor %}
+              {% if sessions and not is_state('switch.talk_it_done_voice', 'on') %}Switch voice on to pick another one.{% elif sessions and not sessions | selectattr('selected') | list %}No session is selected. Pick one below, or say its name.{% endif %}
+          - type: tile
+            entity: select.talk_it_done_session
+            visibility: [{ condition: state, entity: select.talk_it_done_session, state_not: unavailable }]
+            name: Voice goes to
+            icon: mdi:target
+            hide_state: true
+            grid_options: { columns: full }
+            features:
+              - type: select-options
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Last requests and answers
+            icon: mdi:message-text-clock-outline
+          - type: markdown
+            grid_options: { columns: full }
+            content: >-
+              {% macro safe(text, longest) %}{% for c in text | default('', true) | string | regex_replace('[\s\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]+', ' ') | trim | truncate(longest, false, '\u2026') %}{{ c if c.isalnum() or c in ' ,' else '&#%d;' | format(c | ord) }}{% endfor %}{% endmacro %}
+              {% for r in (state_attr('sensor.talk_it_done_pc', 'recent') or [])[:6] %}
+              <b>{{ safe(r.at, 5) }}</b>{% if r.you %} <i>You: {{ safe(r.you, 200) }}</i><br>{% endif %} {{ safe(r.desk, 600) }}{{ '\n\n' }}
+              {% else %}
+              {{ 'Nothing yet.' if states('sensor.talk_it_done_pc') in ['connected', 'session_list_stale'] else 'They show here when the PC is connected.' }}
+              {% endfor %}
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Settings
+            icon: mdi:cog-outline
+          - type: entities
+            grid_options: { columns: full }
+            entities:
+              - entity: select.talk_it_done_mode
+                name: What Claude may do
+                icon: mdi:shield-account-outline
+              - entity: select.talk_it_done_notifications
+                name: Speak up about
+                icon: mdi:bell-outline
+              - entity: switch.talk_it_done_announce_every_session
+                name: Announce every session
+                icon: mdi:bullhorn-outline
+              - type: conditional
+                conditions: [{ entity: switch.headset_mute, state_not: unavailable }]
+                row:
+                  entity: switch.headset_mute
+                  name: "Headset: microphone off"
+                  icon: mdi:headset-off
+              - type: section
+                label: Hours voice is on
+              - entity: switch.talk_it_done_voice_by_the_clock
+                name: On and off by the clock
+                icon: mdi:clock-outline
+              - entity: time.talk_it_done_voice_from
+                name: From
+              - entity: time.talk_it_done_voice_to
+                name: To
+              - type: section
+                label: Quiet hours
+              - entity: switch.talk_it_done_quiet_hours
+                name: Stay quiet at night
+                icon: mdi:sleep
+              - entity: time.talk_it_done_quiet_from
+                name: From
+              - entity: time.talk_it_done_quiet_to
+                name: To
+              - type: section
+                label: Spare speaker, for what no Echo asked for
+              - entity: select.talk_it_done_spare_speaker
+                name: Speaker
+                icon: mdi:speaker
+              - entity: button.talk_it_done_test_speaker
+                name: Test it
+                icon: mdi:volume-high
+              - type: section
+                label: Alexa list, for requests spoken to that speaker
+              - entity: select.talk_it_done_request_list
+                name: List
+                icon: mdi:format-list-checks
