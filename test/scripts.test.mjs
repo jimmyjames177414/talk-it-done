@@ -261,7 +261,7 @@ test('--help on every script: it says how, and does nothing', async () => {
   const b = box(), was = snapshot(b.home); for (const f of readdirSync(join(REPO, 'scripts')).filter(f => !f.includes('.'))) for (const h of ['--help', '-h']) { const r = await b.run(f, h); assert.equal(r.code, 0, f); assert.ok(r.text.includes(`scripts/${f}`) && !/^\/\/|import /m.test(r.text), f); } assert.deepEqual(snapshot(b.home), was);
 });
 test('show and speech can be taken out when Home Assistant is gone', async () => {
-  const b = box({ more: { TALK_IT_DONE_HA: 'http://127.0.0.1:9' } }); await b.run('install'); const units = ['hears', 'speaks', 'screen'].map(n => b.at(`.config/systemd/user/talk-it-done-${n}.service`)); for (const u of units) writeFileSync(u, ''); writeFileSync(b.at('.config/talk-it-done/show.json'), '{"address":"10.0.0.20"}');
+  const b = box({ more: { TALK_IT_DONE_HA: 'http://127.0.0.1:9' } }); await b.run('install'); const units = ['hears', 'speaks', 'screen'].map(n => b.at(`.config/systemd/user/talk-it-done-${n}.service`)); for (const u of units) writeFileSync(u, ''); writeFileSync(b.at('.config/talk-it-done/show.json'), '{"address":"10.0.0.20"}'); writeFileSync(b.at('.config/talk-it-done/home-assistant.json'), '{"username":"home","password":"x"}');
   for (const s of ['show', 'speech']) { const r = await b.run(s, '--remove'); assert.equal(r.code, 0, r.text); assert.match(r.text, /Home Assistant was not reached/); } for (const u of [...units, b.at('.config/talk-it-done/show.json')]) assert.ok(!existsSync(u), u);
 });
 

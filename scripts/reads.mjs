@@ -1,5 +1,5 @@
 // Everything Talk It Done reads that is not part of it: the table in docs/what-it-needs.md, as doctor checks it. test/reads.test.mjs keeps
-// the two the same. voice: needed to speak to a session, not to look at them in a browser. typing: needed to type to one there as well. there: true, or false. says: what doctor writes when it is there; without: what is not there for the user when it is not.
+// the two the same. voice: needed to speak to a session, not to look at them in a browser. typing: needed to type or talk to one there as well. echo: only when you speak to a device. there: true, or false. says: what doctor writes when it is there; without: what is not there for the user when it is not.
 import { existsSync, readFileSync } from 'node:fs';
 import { CLAUDE_USE, MY_DAY, faults, readMyDay } from '../service/src/my-day.mjs';
 import { PAUSES } from '../service/src/media.mjs';
@@ -18,9 +18,9 @@ export const READS = [
     look: () => { try { return !hookProblem(readSettings(settingsOf('.claude'))) && 'in place'; } catch { return false; } } },
   { data: 'Secret, broker login, settings', needed: true, file: '`~/.config/talk-it-done/config.json`', fills: '`scripts/install`, then `scripts/settings`', without: 'the service does not start',
     look: () => !!json(CONFIG)?.secret && 'made' },
-  { data: 'Home Assistant with a Mosquitto broker', needed: true, voice: true, file: 'its address, `mqtt.url` in `config.json`', fills: '`scripts/home-assistant`, or your own', without: 'no voice at all: your sessions stand in a browser (`scripts/screen`), and there you type to them',
+  { data: 'Home Assistant with a Mosquitto broker', needed: true, voice: true, echo: true, file: 'its address, `mqtt.url` in `config.json`', fills: '`scripts/home-assistant`, or your own', without: 'no Echo, no phone and no headset: your sessions stand in a browser (`scripts/screen`), and there you type or talk to them',
     look: () => json(CONFIG)?.mqtt?.url },
-  { data: 'Speech to text, text to speech', needed: false, file: 'two programs on this PC', fills: '`scripts/speech`', without: 'an Echo without Alexa neither hears nor speaks',
+  { data: 'Speech to text, text to speech', needed: false, file: 'two programs on this PC', fills: '`scripts/speech`', without: 'you cannot talk on the page in the browser, only type, and an Echo without Alexa neither hears nor speaks',
     look: () => SPEECH_UNITS.every(u => existsSync(unitFile(u))) && 'installed' },
   { data: 'The address of your Echo Show', needed: false, file: '`~/.config/talk-it-done/show.json` and `screen.json`', fills: '`scripts/show --address`', without: 'no Show: `scripts/screen` has its page in a browser on this PC',
     look: () => json(SHOW)?.address && `${json(SHOW).address}${json(SCREEN)?.browser ? ', and its page is in the browser' : existsSync(SCREEN) ? ', with its screen' : ', voice only'}` },
@@ -39,4 +39,4 @@ export const READS = [
 ];
 export const reads = () => READS.map(({ look, ...r }) => { let v = false; try { v = look(); } catch {} return { ...r, there: !!v, says: v || '', without: r.without.replace(/`/g, '') }; });
 // In docs/, so its links to there are shorter
-export const table = () => ['| Data | Needed | File and format | What fills it | Without it |', '|---|---|---|---|---|', ...READS.map(r => `| ${r.data} | ${r.typing ? '**for voice and typing**' : r.voice ? '**for voice**' : r.needed ? '**yes**' : 'no'} | ${r.file} | ${r.fills} | ${r.without[0].toUpperCase()}${r.without.slice(1)} |`)].join('\n').replaceAll('](docs/', '](');
+export const table = () => ['| Data | Needed | File and format | What fills it | Without it |', '|---|---|---|---|---|', ...READS.map(r => `| ${r.data} | ${r.typing ? '**to talk or type to one**' : r.echo ? '**for an Echo, a phone or a headset**' : r.needed ? '**yes**' : 'no'} | ${r.file} | ${r.fills} | ${r.without[0].toUpperCase()}${r.without.slice(1)} |`)].join('\n').replaceAll('](docs/', '](');

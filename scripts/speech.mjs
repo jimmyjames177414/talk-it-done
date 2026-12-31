@@ -1,5 +1,5 @@
-// Speech to text and text to speech on this PC, for an Echo without Alexa. Both listen on 127.0.0.1 only, and nothing that is
-// said leaves the PC. Then tells the Home Assistant on this PC about them, and makes the assistant "Talk It Done". Safe to run again.
+// Speech to text and text to speech on this PC, to talk on the page in the browser (scripts/screen) or to an Echo without Alexa. Both run on the processor, listen on
+// 127.0.0.1 only, and nothing that is said leaves the PC. When Home Assistant runs on this PC it is told about them, and gets the assistant "Talk It Done". Safe to run again.
 //   scripts/speech             --remove stops both and takes them out of systemd and Home Assistant
 //   scripts/speech --voices    lists the voices
 //   scripts/speech --voice <name>    speaks with that one from now on; the old one comes back when it does not work
@@ -8,16 +8,16 @@
 import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { ASSISTANT as NAME, answers, assistant, signIn, signInOr, until } from './ha.mjs';
 import { ASSISTANTS, CHOICE as ASSISTANT } from '../service/src/assistants.mjs';
 import { clockHour, readSettings } from '../service/src/settings.mjs';
 import { DEFAULT, VOICES as TABLE, describe, find, follows, speak } from '../service/speech/voices.mjs';
-import { CONFIG, CONFIG_DIR, HA_LOGIN, HOME, REPO, SPEECH, SPEECH_UNITS, checkTool, portOpen, long, script, systemctl, which, tilde, unitFile, writeAtomic } from './lib.mjs';
+import { CONFIG, CONFIG_DIR, HA_LOGIN, HOME, REPO, SPEECH, SPEECH_UNITS, browserOf, checkTool, parse, portOpen, long, script, systemctl, which, tilde, unitFile, writeAtomic } from './lib.mjs';
 
 const VENV = join(SPEECH, 'venv'), PYTHON = join(VENV, 'bin/python'), MODELS = join(SPEECH, 'models'), VOICES = join(SPEECH, 'voices'), FALLBACK = TABLE[DEFAULT].voice, CHOICE = join(CONFIG_DIR, 'voice.json');
-const HEARS = 10300, SPEAKS = Number(process.env.TALK_IT_DONE_SPEAKS_PORT || 10200), WHISPER = /whisper/i, PIPER = /piper/i;
+const HEARS = Number(process.env.TALK_IT_DONE_HEARS_PORT || 10300), SPEAKS = Number(process.env.TALK_IT_DONE_SPEAKS_PORT || 10200), WHISPER = /whisper/i, PIPER = /piper/i;
 // Parakeet v2 on the processor. On long requests, spoken quietly beside a fan, it had 24 words of 100 wrong, Whisper small.en 39. It takes no words in advance, and no graphics card:
 // the voice gives that up when another program opens it
 const HUB = join(HOME, '.cache/huggingface/hub'), EARS = 'nemo-parakeet-tdt-0.6b-v2', EARS_HERE = join(HUB, 'models--istupakov--parakeet-tdt-0.6b-v2-onnx');
@@ -34,6 +34,8 @@ const unit = (what, args, python = PYTHON, env = []) => `# Written by ${script('
 Description=Talk It Done: ${what}
 
 [Service]
+# Each request, and each answer, lies in a file for a moment. %t is in memory, so none is ever on the disk
+Environment=TMPDIR=%t
 ExecStart="${python}" ${args.map(a => `"${a.replace(/[\\"]/g, '\\$&').replace(/%/g, '%%')}"`).join(' ')}
 ${['HF_HUB_DISABLE_TELEMETRY=1', ...env].map(e => `Environment=${e}\n`).join('')}UMask=0077
 Restart=always
@@ -116,6 +118,7 @@ async function change(name) {
   mkdirSync(CONFIG_DIR, { recursive: true, mode: 0o700 }); writeAtomic(CHOICE, `${JSON.stringify({ voice: name })}\n`);
   done(`Talk It Done speaks as ${name}${WAITS[state] ? `, once ${WAITS[state]}. Until then it is Piper` : ''}`);
   if (follows(name)) console.log('It follows the assistant that is chosen on the Show. This voice is for when none is, or its recording is missing.');
+  if (!existsSync(HA_LOGIN)) return;
   // Home Assistant keeps the sound of what it said before, and would say the same words in the old voice
   try { const ha = await signIn(); try { await ha.call('tts', 'clear_cache', {}); } finally { await ha.out(); } }
   catch { console.log('Home Assistant did not clear what it had kept: sentences it said before may still come in the old voice.'); }
@@ -134,7 +137,7 @@ function hearing() {
   writeAtomic(unitFile(HEARING), unit('speech to text', [join(REPO, 'service/speech/hear.py'), '--uri', `tcp://127.0.0.1:${HEARS}`, '--data-dir', MODELS, '--download-dir', HUB, '--stt-library', 'onnx-asr', '--model', EARS, '--onnx-quantization', 'int8', '--language', 'en', ...existsSync(EARS_HERE) ? ['--local-files-only'] : []]), 0o644);
 }
 async function services() {
-  const [, speaks] = SPEECH_UNITS;
+  const [, speaks] = SPEECH_UNITS; mkdirSync(dirname(unitFile(speaks)), { recursive: true });
   hearing();
   writeAtomic(unitFile(speaks), speaksUnit(await prepare(chosen())), 0o644);
   ctl('daemon-reload'); ctl('enable', '--quiet', ...SPEECH_UNITS); ctl('restart', ...SPEECH_UNITS);
@@ -159,13 +162,25 @@ async function home() {
 }
 
 async function remove() {
-  const ha = await signInOr('the two entries of Wyoming, Whisper and Piper');
+  const ha = (existsSync(HA_LOGIN) || address()) && await signInOr('the two entries of Wyoming, Whisper and Piper');
   if (ha) try {
     await assistant(ha, {}).catch(() => {});                 // typing to it goes on
     for (const e of await ha.entries('wyoming')) if (WHISPER.test(e.title) || PIPER.test(e.title)) { await ha.remove(e.entry_id); done(`took ${e.title} out of Home Assistant`); }
   } finally { await ha.out(); }
   for (const u of SPEECH_UNITS) if (existsSync(unitFile(u))) { systemctl('disable', '--now', u); rmSync(unitFile(u)); done(`stopped and removed ${u}`); }
   systemctl('daemon-reload'); console.log(`Kept: ${tilde(SPEECH)}, with the voices. Nothing in it is private.`);
+}
+
+// Without a Home Assistant on this PC they are for the page in the browser
+const address = () => { try { return parse(readFileSync(CONFIG, 'utf8'), CONFIG).mqtt?.url; } catch { return null; } };
+async function free() {
+  for (const [u, port] of [[SPEECH_UNITS[0], HEARS], [SPEECH_UNITS[1], SPEAKS]]) if (await portOpen('127.0.0.1', port) && !systemctl('is-active', u).ok) throw new Error(`another program listens on port ${port} of this PC already, so nothing was changed. If it is a speech program for Home Assistant (Wyoming), the page in the browser asks that one, and you need nothing from here`);
+}
+function next() {
+  const page = browserOf(), where = page ? `http://127.0.0.1:${page.port}` : 'the address that it prints';
+  console.log(`\nNext: ${existsSync(CONFIG) ? '' : `${script('install')}, then `}${page ? `open ${where}` : `${script('screen')}, and open ${where}`}. Hold the button "Hold to talk" there and speak. The answer is read out.`);
+  if (address()) console.log('Your Home Assistant on another computer does not use these two. It has its own: docs/home-assistant-setup.md, step 7');
+  else console.log(`For an Echo Show, a phone or a headset: ${script('home-assistant')}, and then this again.`);
 }
 
 async function main() {
@@ -179,10 +194,10 @@ async function main() {
   if (opt.voice !== undefined) return change(name);
   if (opt.hears) { await programs(); hearing(); ctl('daemon-reload'); ctl('restart', HEARING); await until('speech to text', () => portOpen('127.0.0.1', HEARS)); return done('started speech to text again'); }
   const uv = checkTool('uv'); if (uv.state === 'FAIL') throw new Error(`${uv.text}. ${uv.fix}`);
-  if (!existsSync(HA_LOGIN)) throw new Error(`these programs are for a Home Assistant on this PC: run ${script('home-assistant')} first. One on another computer has its own: docs/home-assistant-setup.md, step 7`);
+  const withHome = existsSync(HA_LOGIN); if (!withHome) await free();
   await programs(); await services();
   if (!existsSync(EARS_HERE)) long('speech to text gets its model, about 0.65 GB, one to fifteen minutes');
   await until('speech to text, which gets its model the first time. It goes on by itself: run this again in a while', () => portOpen('127.0.0.1', HEARS), 1_800_000); await until('text to speech', () => portOpen('127.0.0.1', SPEAKS)); done('started speech to text and text to speech, now and by itself from now on');
-  await home();
+  if (withHome) await home(); else next();
 }
 main().catch(err => { console.error(`Stopped: ${err.message}`); process.exitCode = 1; });

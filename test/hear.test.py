@@ -21,6 +21,7 @@ say = lambda p=wav: T().transcribe(p, "en", beam_size=5, initial_prompt="x")
 def until(text): kept.mkdir(exist_ok=True); (kept / "until").write_text(text)
 files = lambda: sorted(p.name for p in kept.iterdir() if p.name != "until") if kept.exists() else []
 
+import logging; assert not logging.getLogger("wyoming_faster_whisper.dispatch_handler").isEnabledFor(logging.INFO)      # that line would hold what was said
 assert O().transcribe(wav, "en") == "Tell the nightly build, to wait. I am umpire,"        # no uh and um
 assert say() == "Two words" and not kept.exists()                                    # never switched on
 for text in ("", "soon", "nan", str(time.time() - 1), str(time.time() + 90000), "inf"): until(text); assert say() == "Two words" and files() == [], text
