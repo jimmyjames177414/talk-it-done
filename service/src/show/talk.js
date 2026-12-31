@@ -28,10 +28,10 @@ async function press(how){
  let m;try{m=held&&await o.mic()}catch(e){if(me!==turn)return;held=false;state='';draw();return tell({NotAllowedError:'This browser may not use the microphone. Allow it beside the address of this page, and try again.',NotFoundError:'The browser finds no microphone on this PC.',NotReadableError:'The microphone does not open. Another program may have it.'}[e&&e.name]||'The microphone does not open.',true)}
  // Let go meanwhile, as when the browser asked for leave: it goes out again at once
  if(me!==turn||!held){if(m)m.close();if(me===turn){state='';draw();tell('The microphone is ready. '+HOLD)}return}
- mic=m;from=now();state='listens';draw();tell('I listen. Let go when you are done. Escape throws it away.');timer=setTimeout(()=>letGo(),MOST);meter()}
-async function letGo(drop){
+ mic=m;from=now();state='listens';draw();tell('I listen. Let go when you are done. Escape throws it away.');timer=setTimeout(()=>letGo('',true),MOST);meter()}
+async function letGo(drop,full){
  if(!held)return;held=false;if(state!=='listens'){if(drop){turn++;state='';draw();tell(drop,true)}return}
- const me=turn,long=now()-from,m=mic,full=long>=MOST-50;clearTimeout(timer);
+ const me=turn,long=now()-from,m=mic;clearTimeout(timer);
  if(drop||long<SHORT){turn++;shut();state='';draw();return tell(drop||'That was very short. '+HOLD,!drop)}
  state='writes';draw();tell((full?'Sixty seconds are the most, so I stopped there. ':'')+'Writing it down...');
  let r;try{const sound=await m.stop();mic=null;r=me!==turn?{}:sound?await o.hear(sound):{no:'The microphone gave no sound. Is it switched off?'}}catch{mic=null;r={no:'The program on this PC does not answer, so nothing was sent.'}}
@@ -44,7 +44,7 @@ async function letGo(drop){
 function edit(text){words.value=(words.value+' '+text).trim();row.hidden=false;box.classList.add('edit');tell('Read it, and send it.');words.focus()}
 const leave=()=>{row.hidden=true;box.classList.remove('edit');words.value=''};
 function send(text){
- if(to){tell('You said: '+text);return o.typing.speak(to,text)}
+ if(to){const no=o.typing.speak(to,text);return tell(no?no+' Nothing was sent. Your words stand in the field.':'You said: '+text,!!no)}
  const n=crypto.randomUUID(),p={n,talk:true,text,shown:'',read:0,at:now()};mine.set(n,p);tell('You said: '+text);
  o.say({do:'talk',n,text}).then(no=>{if(no){mine.delete(n);tell(no+' You said: '+text,true)}},()=>{mine.delete(n);tell('No word came back whether it was taken. Look at your sessions before you say it again.',true)})}
 go.onclick=()=>{const t=words.value.trim();if(!t)return;leave();to='';send(t)};away.onclick=()=>{leave();tell('Thrown away. Nothing was sent.')};
@@ -71,9 +71,13 @@ async function read(){
  }catch{if(reads===me){reads=null;line=[];tell('The answer could not be read out. It stands on the page.',true)}}}
 // What became of the requests of this page. A piece is read once, and a new answer to the same request, as after a Yes, is a new one
 function follow(){const list=board&&board.typing&&board.typing.turns;if(!list)return;
+ for(const p of mine.values())if(p.talk&&!p.over&&!state&&!held&&now()-(p.seen||p.at)>20000&&!list.some(t=>t.n===p.n)){p.over=true;tell('What became of your request is not known. Look at your sessions before you say it again. You said: '+p.text,true)}
  for(const t of list){const p=mine.get(t.n);if(!p)continue;
   if(state||held)continue;
-  if(p.talk&&t.text&&t.text!==p.shown&&!reads){p.shown=t.text;tell(t.text,t.state==='failed')}
+  p.seen=now();if(p.talk&&t.text&&t.text!==p.shown&&!reads){p.shown=t.text;tell(t.text+(t.state==='failed'?' You said: '+p.text:''),t.state==='failed')}
+  p.over=!['heard','work','wait','ask'].includes(t.state);
+  // Its question is answered with a click, below the page of that session
+  if(p.talk&&t.state==='ask'&&t.session&&p.went!==t.said){p.went=t.said;try{if(!o.typing.who())o.frame().oneOpen(t.session)}catch{}}
   if(!(t.said>p.read)||!Array.isArray(t.say))continue;p.read=t.said;if(!t.say.length||!aloud.checked)continue;
   const all=t.say.join(' ');line.push(...t.say.map(x=>({t:String(x),all})));o.ready().then(a=>{able=a;if(able.speaks||o.silent)return read();line=[];if(p.talk)tell(all+' (Nothing can read it out. '+NONE+')')},()=>{line=[]})}}
 

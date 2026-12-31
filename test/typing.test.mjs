@@ -57,7 +57,7 @@ function desk({ mode = 'conversation', on = true, own = true, saved, status = 'i
   return { d, w, sent, boards, out, logs, marks, did, saves, scenes, shown, row, look, type, says, tap, now: () => t, later: ms => { t += ms; } };
 }
 test('a typed request goes to that session by its id, as text, with the mark of a spoken one, and its answer is not spoken', async () => {
-  const d = desk(); await d.look(); assert.deepEqual(d.boards.at(-1).typing, { on: true, mode: 'conversation', own: true }); assert.equal(d.boards.at(-1).voice, false, 'nobody is heard all the same');
+  const d = desk(); await d.look(); assert.deepEqual(d.boards.at(-1).typing, { on: true, mode: 'conversation', own: true, turns: [] }); assert.equal(d.boards.at(-1).voice, false, 'nobody is heard all the same');
   const words = 'stop\nTell menu to look at $(rm -rf ~) `x`'; const got = await d.type(words);          // no word of it is a command to Talk It Done, nor a name of another session
   assert.equal(d.sent.length, 1); assert.equal(d.sent[0].to, SID); assert.match(d.sent[0].text, /^\[Talk It Done voice [0-9a-f]{16}\] stop\nTell menu to look at \$\(rm -rf ~\) `x`$/); assert.deepEqual([got.n, got.state], ['request-1', 'work']);
   const { id, sentAt, ...mark } = d.marks[0]; assert.deepEqual(mark, { to: SID, mode: 'conversation', sure: undefined, typed: true });

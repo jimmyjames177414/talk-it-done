@@ -96,7 +96,7 @@ function taps() {
     try {
       let t; try { t = readFileSync(join(SCREEN_DIR, f), 'utf8'); } finally { rmSync(join(SCREEN_DIR, f), { force: true }); }
       const page = browserNow(); t = page ? unseal(page.key, CHANNEL, t) : JSON.parse(t); if (!t) { log('a tap was refused: it is not sealed by the page'); continue; }
-      for (const { do: what, ...tap } of t.taps) { const age = tap.age + Date.now() - t.at; if (what === 'type') desk.onType({ ...tap, age }); else desk.onTap({ do: what, ...tap, age }); }
+      for (const { do: what, ...tap } of t.taps) { const age = tap.age + Date.now() - t.at; if (what === 'type') desk.onType({ ...tap, age }); else if (what === 'talk') desk.onTalk({ ...tap, age }); else desk.onTap({ do: what, ...tap, age }); }
     } catch (err) { if (err.code !== 'ENOENT') log(`a tap was not taken: ${err.code || err.name}`); }
   }
 }

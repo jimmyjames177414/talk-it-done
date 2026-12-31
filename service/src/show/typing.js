@@ -21,13 +21,15 @@ function look(){let w=o.frame(),id='';try{id=w.oneOpen?w.oneOpen():''}catch{w=nu
  // The page does not go home by itself while somebody types, waits, or reads the answer
  try{w.typing=!!field.value.trim()||busy()||now()-act<300000}catch{}}
 function busy(){const s=find(who),t=s&&s.typed;return !!t&&['heard','work','wait','ask'].includes(t.state)||!!sent.get(who)?.going}
+// Spoken words that did not go stay in the field, as typed ones do. More of them come after what stands there
+const add=(had,text)=>had.trim()?had.trimEnd()+' '+text:text,lay=(id,text)=>{act=now();if(id===who){field.value=add(field.value,text);field.focus({preventScroll:true});draw()}else drafts.set(id,add(drafts.get(id)||'',text))},back=(id,p)=>{if(!p.spoken||p.back)return;p.back=true;lay(id,p.text)};
 // What became of the last request
 function follow(s){const p=sent.get(who),t=s&&s.typed;if(!p)return;
  // Another one waits, so this one was not taken: its words are still in the field
- if(t&&t.no&&t.no.n===p.n){if(p.prev)sent.set(who,p.prev);else sent.delete(who);return note(who,t.no.text)}
- if(t&&t.n===p.n){if(!p.taken){p.going=false;p.no='';if(t.state!=='failed'&&!(t.state==='ask'&&t.text)){p.taken=true;if(field.value===p.text)field.value=''}}
+ if(t&&t.no&&t.no.n===p.n){if(p.prev)sent.set(who,p.prev);else sent.delete(who);note(who,t.no.text);return back(who,p)}
+ if(t&&t.n===p.n){if(!p.taken){p.going=false;p.no='';if(t.state!=='failed'&&!(t.state==='ask'&&t.text)){p.taken=true;if(field.value===p.text)field.value=''}else if(t.state==='failed')back(who,p)}
   if(t.state!==p.last){act=now();p.last=t.state;if(t.state==='failed'&&p.taken){if(!field.value)field.value=p.text;else if(field.value!==p.text)p.left=true}}p.seen=now()}
- else if(p.going&&now()-p.at>WAIT){p.going=false;p.no=LOST}
+ else if(p.going&&now()-p.at>WAIT){p.going=false;p.no=LOST;back(who,p)}
  else if(p.taken&&!t&&['heard','work','wait'].includes(p.last)&&now()-p.seen>WAIT){p.no='Talk It Done was started anew, and what became of your request is not known. Look at the session.';if(p.last==='wait'&&!field.value)field.value=p.text;p.last=''}}
 function draw(){const s=find(who),y=wants();follow(s);const p=sent.get(who),t=s&&s.typed,name=s?String(s.name||'this session'):'';let text='',bad=true,q=null;const said=notes.get(who);if(said&&said.at!==stand(s))notes.delete(who);const word=(notes.get(who)||{}).text||'',waits=!!t&&t.state==='wait',its=x=>x&&x.text?'\nIts words: '+x.text:'';
  if(!s)text=news||!again?'This session has ended. What you typed still stands here.':'';
@@ -47,8 +49,9 @@ function draw(){const s=find(who),y=wants();follow(s);const p=sent.get(who),t=s&
  const can=!!s&&y.on&&!s.no&&!waits;field.readOnly=!!(p&&p.going);go.disabled=!can||!!(p&&p.going)||!field.value.trim();
  const ph='Type to '+name;if(field.placeholder!==ph){field.placeholder=ph;field.setAttribute('aria-label',ph)}
  put(md,'Mode: '+(MODE[y.mode]||MODE.conversation)+(y.own?' Change it in a terminal: scripts/screen --mode '+(y.mode==='supervised'?'conversation':'supervised'):' Change it in Home Assistant.'))}
-function send(){const text=field.value,id=who;draw();if(go.disabled)return;const p={n:crypto.randomUUID(),text,at:now(),going:true,taken:false,no:'',last:'',seen:now(),prev:sent.get(id)};if(p.prev)p.prev.prev=null;notes.delete(id);sent.set(id,p);act=now();draw();
- o.say({do:'type',id,n:p.n,text}).then(no=>{if(no&&!p.taken){p.going=false;p.no=no}},()=>{if(!p.taken){p.going=false;p.no='The program on this PC does not answer. '+LOST}}).then(()=>{if(who===id)draw()})}
+function send(){draw();if(!go.disabled)bring(who,field.value)}
+function bring(id,text,spoken){const p={n:crypto.randomUUID(),text,at:now(),going:true,taken:false,no:'',last:'',seen:now(),prev:sent.get(id),spoken};if(p.prev)p.prev.prev=null;notes.delete(id);sent.set(id,p);act=now();draw();
+ o.say({do:'type',id,n:p.n,text,...(spoken?{spoken:true}:{})}).then(no=>{if(no&&!p.taken){p.going=false;p.no=no;back(id,p)}},()=>{if(!p.taken){p.going=false;p.no='The program on this PC does not answer. '+LOST;back(id,p)}}).then(()=>{if(who===id)draw()})}
 const tell=(what,n)=>{const id=who,at=stand(find(id)),not=no=>{if(no&&stand(find(id))===at){pressed=0;note(id,no);if(who===id)draw()}};pressed=now();notes.delete(id);draw();field.focus({preventScroll:true});o.say({do:what,id,n}).then(not,()=>not(LOST))};
 go.onclick=send;field.oninput=()=>{act=now();const p=sent.get(who);if(p&&!p.going)p.no='';notes.delete(who);draw()};
 // While a word is being put together, as in Japanese, Enter belongs to that word
@@ -56,6 +59,9 @@ field.onkeydown=e=>{if(e.key!=='Enter'||e.shiftKey||e.isComposing||e.keyCode===2
 // Only a real click or key counts, none that a script makes
 yes.onclick=e=>{if(e.isTrusted&&ask&&!yes.disabled)tell('yes',ask)};no.onclick=e=>{if(e.isTrusted&&ask&&!no.disabled)tell('no',ask)};drop.onclick=()=>{const s=find(who);if(s&&s.typed)tell('drop',s.typed.n)};st.onscroll=()=>{if(who)draw()};
 setInterval(look,200);
-return{high:HIGH,board(b){if(!b||!Array.isArray(b.sessions))return;board=b;news=true;look()},
+return{high:HIGH,who:()=>box.hidden?'':who,put:lay,
+ // Words that were spoken into this session (talk.js). -> '' when they are on their way, else why not, and then they stand in the field
+ speak(id,text){const s=find(id),y=wants(),t=s&&s.typed,no=!s?'That session has ended.':!y||!y.on?'Typing is switched off.':s.no?s.no:t&&t.state==='wait'?'One request waits for this session already.':sent.get(id)?.going?'The last one is still on its way.':'';if(no){lay(id,text);return no}bring(id,text,true);return''},
+ board(b){if(!b||!Array.isArray(b.sessions))return;board=b;news=true;look();if(o.board)o.board(b)},
  // A new page is in the frame. What the PC tells it about the sessions is read here too
  loaded(){again=who;againT=now();news=false;try{const w=o.frame(),f=w.sessions;if(typeof f==='function')w.sessions=b=>{const r=f(b);this.board(b);return r}}catch{}}}}

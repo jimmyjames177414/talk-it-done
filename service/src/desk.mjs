@@ -43,6 +43,8 @@ const wordsOf = s => new Set(s.toLowerCase().match(/[\p{L}\p{N}]+/gu));
 const again = (first, then) => { const was = wordsOf(first), is = wordsOf(then); return [...was].filter(w => is.has(w)).length >= was.size / 2; };      // the same answer, written once more
 // Typed on the page in the browser: its answer stands there and is never spoken. The key it has in place of an Echo's, one for each session
 const PAGE = 'page:', onPage = origin => String(origin?.key).startsWith(PAGE);
+// Spoken on that page while no session was open there. PAGE_TURNS: so many requests of the page, with what is to be read out of each, go with the board
+const TALK = `${PAGE}talk`, PAGE_TURNS = 6, CLICK = 'Click Yes or No below the page.';
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const ready = status => status === 'idle' || status === 'shell';
 
@@ -68,10 +70,14 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
   let turns = [], lastTurns = null, turnsAt = 0, turnsDue = false, wasOn = started;
 
   // The newest typed request of each session. Not among the turns: those are what is spoken. After a new start the ones that are at work are known again, without their words
-  const typed = new Map([...asked].filter(([, a]) => a.typed).map(([id, a]) => [id, { n: a.typed, page: true, session: id, prompt: a.id, state: a.seen ? 'work' : 'heard', text: '', at: a.at, since: a.at }]));
+  const typed = new Map([...asked].filter(([, a]) => a.typed).map(([id, a]) => [id, { n: a.typed, page: true, ...(a.spoken ? { spoken: true } : {}), ...(a.talk ? { talk: true } : {}), session: id, prompt: a.id, state: a.seen ? 'work' : 'heard', text: '', at: a.at, since: a.at }]));
   // One that waited then is lost. The page still has its words
   for (const [id, n] of saved.waiting || []) typed.set(id, { n, page: true, session: id, state: 'failed', text: 'Talk It Done was started anew while this one waited, so it was not sent.', at: started, since: started, prior: typed.get(id) });
   const every = () => [...turns, ...[...typed.values()].flatMap(t => t.prior ? [t.prior, t] : [t])];      // prior: the one before it, that was still at work
+  // Every request of the page, spoken or typed, the newest last. The page knows its own by their number, and reads out what became of them
+  let pages = [...typed.values()];
+  const listed = t => { pages.push(t); while (pages.length > PAGE_TURNS) { const i = pages.findIndex(o => !isOpen(o)); pages.splice(i < 0 ? 0 : i, 1); } };
+  const aloud = (t, text) => { t.say = parts(toSpeech(text, wake), PIECE); t.said = (t.said || 0) + 1; };
   let known4 = '', ownAt = 0;                                       // the typing() of the last look
 
   const keep = () => save({ lastControl, selected, used, place, asked: Object.fromEntries(asked), follows: Object.fromEntries(follows), waiting: [...typed].filter(([, t]) => t.state === 'wait').map(([id, t]) => [id, t.n]) });
@@ -134,7 +140,7 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
   const clean = t => toSpeech(t.replace(new RegExp(`^\\s*(?:${wake.join('|')})[,.!:]\\s*`, 'i'), ''), wake);
   // gist: what goes to the session, without "tell website to"
   function begin(said, state, { origin, tap, text = '', late }, gist = said) {
-    if (String(origin?.key).startsWith('app:')) return null;          // a phone has its own screen
+    if (String(origin?.key).startsWith('app:') || onPage(origin)) return null;          // a phone has its own screen, and the page its own list
     sweep();
     const you = cut(clean(said), 300), short = tap || clean(gist), others = turns.filter(isOpen);
     const t = { n: (turns.at(-1)?.n || 0) + 1, gist, you, ...keyword(tap || gist, short, turns.map(o => o.word)), short, tap, late, state, text, at: now(), since: now() };
@@ -144,6 +150,7 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
   }
   function set(t, state, text) {
     if (!t) return;
+    if (t.spoken && state === 'failed' && text && !(t.state === 'failed' && t.text === text)) aloud(t, text);      // who speaks hears why not
     const waited = [t.state, state].includes('wait'); Object.assign(t, { state, since: now(), loose: 0 }); if (text !== undefined) t.text = cut(text, 1500);
     const rests = o => !isOpen(o) && o.state !== 'speaking' && o !== t;
     while (turns.length > TURNS && turns.some(rests)) turns.splice(turns.findIndex(rests), 1);
@@ -242,16 +249,17 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
   // ---- Requests ----
   // Typed on the page in the browser, which browser.mjs lets in with the key only. To exactly this session, as text: no word of it is a command to this program. Every rule of
   // deliver() holds as for a spoken one. What became of it stands on the board, under n, the number the page gave it
-  function onType({ id, n, text, age }) {
+  // spoken: the words come from speech to text on that page, so the session is told another thing about them, and why one was not taken is read out
+  function onType({ id, n, text, age, spoken }) {
     for (const [key, t] of ids) if (now() - t > 6 * REQUEST_MS) ids.delete(key);
     if (typeof id !== 'string' || typeof n !== 'string' || !/^[\w-]{8,64}$/.test(n) || typeof text !== 'string') return log('typed request refused: malformed');
     if (ids.has(n)) return log('typed request refused: repeated');
     if (!typing()?.on) return log('typed request refused: typing is off');
     ids.set(n, now());
-    const origin = { key: PAGE + id }, turn = { n, page: true, session: id, state: 'heard', text: '', at: now(), since: now() };
-    const take = () => { const was = typed.get(id); if (was && was !== turn && isOpen(was)) { turn.prior = was; was.prior = null; } typed.set(id, turn); };
+    const origin = { key: PAGE + id }, turn = { n, page: true, session: id, state: 'heard', text: '', at: now(), since: now(), ...(spoken === true ? { spoken: true } : {}) };
+    const take = () => { const was = typed.get(id); if (was && was !== turn && isOpen(was)) { turn.prior = was; was.prior = null; } typed.set(id, turn); }; listed(turn);
     // One that waits keeps its line on the page: what became of this one is told beside it
-    const not = (why, to = 'failed') => { const was = typed.get(id); if (was !== turn && was?.state === 'wait') { was.no = { n, text: why }; return queueMicrotask(drawBoard); } take(); set(turn, to, why); };
+    const not = (why, to = 'failed') => { const was = typed.get(id); if (was !== turn && was?.state === 'wait') { was.no = { n, text: why }; set(turn, 'failed', why); return; } take(); set(turn, to, why); };
     looked = now();
     if (!(age >= 0 && age < REQUEST_MS) || now() - age < started) { log('typed request refused: expired'); return not('That request was too old, so nothing was sent.'); }
     text = plain(text); if (!text || text.length > LONGEST) return not(`A request has 1 to ${LONGEST} characters. Nothing was sent.`);
@@ -262,12 +270,30 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
       // A typed yes allows nothing: only the button under the question does. One whose time ran out comes back for it
       const bare = text.replace(/[\s.!?]+$/, '');
       if (YES.test(bare) && !(checks.get(origin.key)?.until > now())) { const { ask } = await read(s, true); if (ask) asks(origin.key, { ...ask, turn }); }
-      if (checks.get(origin.key)?.until > now() && (YES.test(bare) || NO.test(bare))) { const c = checks.get(origin.key); c.turn = turn; not('', 'ask'); turn.why = 'Click Yes or No for that. A typed one does not count.'; return; }
+      if (checks.get(origin.key)?.until > now() && (YES.test(bare) || NO.test(bare))) { const c = checks.get(origin.key); c.turn = turn; not('', 'ask'); turn.why = `Click Yes or No for that. A ${spoken ? 'spoken' : 'typed'} one does not count.`; if (spoken) aloud(turn, turn.why); return; }
       if (typed.get(id)?.state === 'wait') return not('One request waits for this session already, so this one was not sent.');
       take();                                                         // whom the user speaks to stays as it is
       const r = await deliver(s, text, { origin, request: null, you: text, turn });
       if (turn.state === 'heard') set(turn, 'heard', r.speech);         // it has not said yet that it has it
     }).catch(err => { log(`typed request failed: ${err.message}`); not('Something went wrong on the PC. Look at the session before you send it again.'); }).then(() => { state(); drawBoard(); });
+    return queue;
+  }
+  // Spoken on the page while no session was open there: the way of a request from an Echo, with the same names, commands and limits. Only a yes is another thing:
+  // here it is a click, as for what is typed
+  function onTalk({ n, text, age }) {
+    if (typeof n !== 'string' || !/^[\w-]{8,64}$/.test(n) || typeof text !== 'string' || ids.has(n) || !typing()?.on) return log(`spoken request refused: ${ids.has(n) ? 'repeated' : 'malformed, or typing is off'}`);
+    ids.set(n, now());
+    const turn = { n, page: true, talk: true, spoken: true, session: null, state: 'heard', text: '', at: now(), since: now() }, not = why => set(turn, 'failed', why); listed(turn);
+    if (!(age >= 0 && age < REQUEST_MS) || now() - age < started) { log('spoken request refused: expired'); return not('That request was too old, so nothing was sent.'); }
+    text = plain(text); if (!text || text.length > 1000) return not('Please give me one short request. Nothing was sent.');
+    queue = queue.then(async () => {
+      if (!typing()?.on || !enabled()) return not(typing()?.own === false ? 'Voice is off in Home Assistant, so nothing was sent.' : 'Talking is switched off, so nothing was sent.');
+      const words = parse(text).text || '', [, open] = [...checks].findLast(([key, c]) => key.startsWith(PAGE) && c.until > now()) || [];
+      if (open && (YES.test(words) || NO.test(words))) { turn.session = open.session; turn.why = `${CLICK} A spoken one does not count here.`; set(turn, 'ask'); return aloud(turn, turn.why); }
+      const r = await handle(text, { origin: { key: TALK }, request: null, you: text, turn });
+      // It is the answer itself, or a word that it is on its way to a session, whose answer comes later
+      if (!r.pending && turn.state !== 'failed') { if (turn.state !== 'ask') set(turn, 'done', r.speech); aloud(turn, r.speech); }
+    }).catch(err => { log(`spoken request failed: ${err.message}`); not('Something went wrong on the PC. Look at your sessions before you say it again.'); }).then(() => { state(); drawBoard(); });
     return queue;
   }
   function onRequest(body) {
@@ -349,16 +375,26 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
     return say(`${lead} ${cap(spokenList(options.map(id => all.get(id)), 'or'))}?`, { listen: true });
   };
 
+  // A request that was spoken goes on its way: to the session from an Echo, or from the page in the browser
+  async function to(s, words, ctx) {
+    if (!ctx.turn?.talk) return deliver(s, words, ctx);
+    if (typed.get(s.id)?.state === 'wait') { const speech = `One request waits for ${names(live().sessions).get(s.id)} already, so this one was not sent.`; set(ctx.turn, 'failed', speech); return say(speech); }
+    const { turn } = ctx, was = typed.get(s.id); if (was && was !== turn && isOpen(was)) { turn.prior = was; was.prior = null; } typed.set(s.id, turn);
+    const r = await deliver(s, words, { origin: { key: PAGE + s.id }, request: null, you: words, turn });
+    if (turn.state === 'heard') set(turn, 'heard', r.speech);
+    return r;
+  }
+
   // "Never mind": what the user said before it goes nowhere, but stays on the Show for a while, with a button that sends it after all.
   // On its own it is about the request before it, while that waits or is at work. null: the session has to hear it
-  async function dropped({ rest, last, firm }, { origin }, sessions, all) {
-    const open = asking.get(origin.key), check = checks.get(origin.key), t = turns.at(-1), near = t && (last || now() - t.at < TAKEN_MS), nothing = `${DROPPED} Nothing was sent.`;
+  async function dropped({ rest, last, firm }, { origin, turn }, sessions, all) {
+    const open = asking.get(origin.key), check = checks.get(origin.key), t = turn ? pages.findLast(o => o.talk && o !== turn && o.session) : turns.at(-1), near = t && (last || now() - t.at < TAKEN_MS), nothing = `${DROPPED} Nothing was sent.`;
     asking.delete(origin.key); log('request dropped: taken back');
     if (check?.until > now()) refuse(check.session);
     if (rest) { keepLate(rest, origin, nothing); return say(DROPPED); }
     if (open?.until > now()) { if (open.then.kind === 'prompt') begin(open.then.you, 'late', { origin, text: nothing, late: { text: open.then.text, named: false, id: null } }, open.then.text); return say(DROPPED); }
     if (check?.until > now()) return say('Okay, that was not done.');
-    const name = all.get(t?.session), s = sessions.find(x => x.id === t?.session), again = text => { t.late = { text: t.gist, named: true, id: t.session }; set(t, 'late', text); };
+    const name = all.get(t?.session), s = sessions.find(x => x.id === t?.session), again = text => { if (turn) return set(t, 'no'); t.late = { text: t.gist, named: true, id: t.session }; set(t, 'late', text); };
     if (near && t.state === 'wait') {
       const line = (held.get(t.session) || []).filter(h => h.turn !== t);
       if (line.length) held.set(t.session, line); else held.delete(t.session);
@@ -370,7 +406,7 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
       const r = await halt(s);
       if (claude.status(s) === 'busy' || asked.has(s.id)) return r;
       again(`Stopped ${name}, as you said.`);
-      await deliver(s, TOOK_BACK, { origin, request: null, you: 'What was already done?', tap: 'What was done?' });
+      await to(s, TOOK_BACK, { origin, turn, request: null, you: 'What was already done?', tap: 'What was done?' });
       return say(`Okay, I stopped ${name}.${asked.has(s.id) ? ' It will say what was already done.' : ''}`, { pending: true });
     }
     return t?.state !== 'late' && (last || firm && near) ? null : say('Okay.');
@@ -432,7 +468,7 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
         return byName(c.name, { kind: 'status' }) || prompt(c.text);
       }
       case 'read': case 'full': return withCurrent(async s => {
-        const r = await read(s);
+        const r = await read(s, onPage(ctx.origin));
         if (!r.speech && !r.ask) return say(`${cap(all.get(s.id))} has not said anything yet.`);
         return readOut(s, r);
       });
@@ -445,6 +481,7 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
     }
 
     function readOut(s, r) {
+      if (onPage(ctx.origin)) { if (r.ask) { ctx.turn.session = s.id; asks(PAGE + s.id, { ...r.ask, turn: ctx.turn }); } return say([r.speech, r.ask && heardWhole(r.ask)].filter(Boolean).join(' ')); }
       if (key.startsWith('app:')) { if (r.ask) asks(key, r.ask); return say([r.speech, r.ask && `${r.ask.text} Wake me, then say yes or no.`].filter(Boolean).join(' ')); }
       announce('finished', { origin: ctx.origin, aloud: true, ...r });
       return say(`Reading out what ${all.get(s.id)} said.`, { silent: true, page: true });
@@ -453,9 +490,9 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
       const lone = stray(words);                       // not worth a turn, unless Claude asked
       return withCurrent(async s => {
         // A yes, and a question that waits for one, but not from here: too late, or the service was started anew. As a prompt it would allow nothing. The user hears the question again
-        const r = YES.test(words) && await read(s);
+        const r = YES.test(words) && await read(s, onPage(ctx.origin));
         if (r?.ask) return readOut(s, { ...r, speech: '' });
-        if (!lone || questions.get(s.id) > now() - ASKED_MS) return deliver(s, words, ctx);
+        if (!lone || questions.get(s.id) > now() - ASKED_MS) return to(s, words, ctx);
         const speech = `I only heard the word ${toSpeech(lone, wake).replace(/\.$/, '')}, so nothing was sent.`;
         scene('huh'); begin(ctx.you, 'unclear', { ...ctx, text: speech }); return say(speech);
       }, { kind: 'prompt', text: words, you: ctx.you });
@@ -473,7 +510,7 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
       if (!s) return say('That session has ended, so nothing was sent.');
       if (then.kind === 'status') return say(describe(s, all.get(id)));
       choose(id);
-      return then.kind === 'prompt' ? deliver(s, then.text, { ...ctx, you: then.you }) : say(`Switched to ${all.get(id)}.${claude.guarded(s) ? '' : ' Status only: its voice guard is not running.'}`);
+      return then.kind === 'prompt' ? to(s, then.text, { ...ctx, you: then.you }) : say(`Switched to ${all.get(id)}.${claude.guarded(s) ? '' : ' Status only: its voice guard is not running.'}`);
     }
   }
 
@@ -523,6 +560,7 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
 
   // What a yes to the end of this answer allows, only when there is a question that the user can hear, or read on the page
   const allows = (a, text, page) => page ? question(text) ? needs(text) : [] : a.sure;
+  const heardWhole = c => `${toSpeech(whole(c), wake)} ${CLICK}`;
   const whole = ({ sure, page }) => `${wantsTo(sure)}\n${page}`;           // all of it, for a page in the browser
 
   function describe(s, name) {
@@ -623,9 +661,12 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
   // For the page that is typed on: why this session takes nothing now, or '', and what became of the last typed request, without its words
   const untaken = s => !claude.guarded(s) ? 'Only its state is shown, because its guard has not checked in. Type something in its terminal once, or restart it.' : s.reg?.status === 'waiting' ? 'It waits for you in its terminal. Until you answer there it takes nothing.' : '';
   const news = t => t ? { n: t.n, state: t.state, text: ['ask', 'done'].includes(t.state) ? t.why || '' : t.text, no: t.no, before: t.prior?.state === 'failed' ? t.prior.text : undefined } : null;
+  // One request of the page, without its words: what stands there about it, and what is to be read out. said counts up with each new thing to read
+  const ofPage = t => { const name = cap(names(live().sessions).get(t.session) || 'the session'), c = checkOf(t);
+    return { n: t.n, session: t.session, state: t.state, text: { heard: t.text, work: `${name} works on it.`, wait: `${name} is busy. Your request goes in when it is free.`, ask: [c && whole(c), t.why].filter(Boolean).join('\n'), done: t.why || t.text, no: 'Okay, that was not done.' }[t.state] ?? t.text, say: t.say || [], said: t.said || 0 }; };
   function drawBoard() {
     const ty = typing(), { sessions } = live(), all = names(sessions), looks = now() - looked < LOOKS_MS, clean = t => ty ? plain(t) : toSpeech(t, wake), on = current(sessions)?.id;
-    const body = { voice: enabled() && !ty?.own, ...(ty ? { typing: { on: !!ty.on && enabled(), mode: control?.mode || 'conversation', own: !!ty.own } } : {}), note: flash, sessions: sessions.map(s => {
+    const body = { voice: enabled() && !ty?.own, ...(ty ? { typing: { on: !!ty.on && enabled(), mode: control?.mode || 'conversation', own: !!ty.own, turns: pages.map(ofPage) } } : {}), note: flash, sessions: sessions.map(s => {
       const st = s.reg?.status, c = waitsFor(s.id);
       return { id: s.id, name: onBoard(all.get(s.id)), state: { waiting: 'waiting', busy: 'working', shell: 'background' }[st] || (s.state === 'finished' ? 'finished' : 'idle'),
         doing: st === 'busy' ? DOING[s.tool] || '' : st === 'waiting' ? s.reg.waitingFor === 'permission prompt' ? 'wants permission' : 'has a question' : '', since: Math.round(s.since * 1000) || null,
@@ -689,9 +730,9 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
   }
   async function pass(s, text, { origin, request, sure, turn }) {
     const id = randomBytes(8).toString('hex');
-    claude.follow(s.id); const was = claude.mark(s, { id, mode: control.mode, sentAt: now(), sure, ...(onPage(origin) ? { typed: true } : {}) });
+    claude.follow(s.id); const was = claude.mark(s, { id, mode: control.mode, sentAt: now(), sure, ...(onPage(origin) ? { typed: true, ...(turn?.spoken ? { spoken: true } : {}) } : {}) });
     movedOn(s.id); if (turn) { turn.prompt = id; turn.asks = false; turn.why = ''; set(turn, 'heard', ''); }
-    asked.set(s.id, { id, origin, request, at: now(), seen: false, was, sure: !!sure, ...(turn?.page ? { typed: turn.n } : {}) }); if (!onPage(origin) || !follows.has(s.id)) follows.set(s.id, origin); keep();
+    asked.set(s.id, { id, origin, request, at: now(), seen: false, was, sure: !!sure, ...(turn?.page ? { typed: turn.n, ...(turn.spoken ? { spoken: true } : {}), ...(turn.talk ? { talk: true } : {}) } : {}) }); if (!onPage(origin) || !follows.has(s.id)) follows.set(s.id, origin); keep();
     log(`prompt ${id} to ${s.id.slice(0, 8)}, ${text.length} characters, ${control.mode}`);
     const seen = new Promise(r => waiters.set(id, r)).then(() => 'seen');
     const failed = claude.send(s, `[Talk It Done voice ${id}] ${text}`).then(r => { log(`prompt ${id}: ${r}`); return asked.get(s.id)?.seen ? new Promise(() => {}) : NOT_SENT.has(r) ? 'no' : r === 'held' ? 'held' : new Promise(() => {}); });
@@ -701,14 +742,18 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
     return r;
   }
 
-  function reopen(p, name, { origin }) {
+  function reopen(p, name, { origin, turn }) {
     if (!p) return say('I found no past session with that name.');
     if (opening.has(p.id)) return say(`${cap(name)} is already opening.`);
-    opening.set(p.id, { origin, name, at: now() }); follows.set(p.id, origin); choose(p.id);
+    if (turn) { turn.session = p.id; origin = { key: PAGE + p.id }; }
+    opening.set(p.id, { origin, name, turn, at: now() }); follows.set(p.id, origin); choose(p.id);
     claude.follow(p.id);
-    claude.resume(p).then(ok => { if (!ok && opening.delete(p.id)) announce('error', { origin, speech: `${cap(name)} did not open. Check the PC.` }); });
+    claude.resume(p).then(ok => { if (!ok && opening.delete(p.id)) opened('error', { origin, turn }, `${cap(name)} did not open. Check the PC.`); });
     return say(`Reopening ${name}, in normal permission mode. I'll tell you when it is ready.`);
   }
+
+  // What came of opening it again
+  function opened(kind, { origin, turn }, speech) { if (turn) { set(turn, 'done', speech); aloud(turn, speech); } announce(kind, { origin, speech }); }
 
   // ---- What Claude Code reports ----
   async function onEvent(e) {
@@ -775,6 +820,8 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
       const which = about(turn), spoken = announce(kind, { ...to, turn, speech: mine ? `${which || (usualOne(live().sessions)?.id === e.session ? '' : `${name}. `)}${said || (sure.length ? '' : 'It finished without a written answer.')}`.trim() : `${which || `${name} finished. `}${said}`.trim(),
         ...(sure.length ? { ask: { session: e.session, sure, text: ask, shown: `${name}. ${ask}`, page: question(from[1]), early } } : {}) });
       if (turn && !spoken) set(turn, 'done');
+      // The page reads it out when its user wants that. A question comes whole, and is answered there with a click
+      if (turn?.page) { const c = sure.length && checkOf(turn); aloud(turn, `${turn.talk ? `${name}. ` : ''}${c ? `${body} ${heardWhole(c)}` : full || 'It finished without a written answer.'}`); }
     }
     state();
   }
@@ -826,8 +873,8 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
       }
       for (const [id, o] of opening) {
         const s = byId.get(id);
-        if (s && claude.guarded(s) && ready(s.reg?.status)) { opening.delete(id); announce('ready', { origin: o.origin, speech: `${cap(o.name)} is ready.` }); }
-        else if (now() - o.at > 120_000) { opening.delete(id); announce('error', { origin: o.origin, speech: `${cap(o.name)} has not come up yet. Check the PC.` }); }
+        if (s && claude.guarded(s) && ready(s.reg?.status)) { opening.delete(id); opened('ready', o, `${cap(o.name)} is ready.`); }
+        else if (now() - o.at > 120_000) { opening.delete(id); opened('error', o, `${cap(o.name)} has not come up yet. Check the PC.`); }
       }
       for (const m of [before, told]) for (const id of [...m.keys()]) if (!byId.has(id)) m.delete(id);
       for (const id of [...follows.keys()]) if (!byId.has(id) && !opening.has(id) && !asked.has(id)) { follows.delete(id); keep(); }
@@ -845,5 +892,5 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
     if (!force && text === lastState) return;
     lastState = text; publish('state', body);
   }
-  return { onControl, onConnection, onType, onRequest, onEar, onTap, onEvent, tick, state, health: () => { const ty = typing(); return { homeAssistant: heard() && !ty?.own, voice: enabled() && !ty?.own, quiet: quiet(), mode: control?.mode || null, typing: !!ty?.on && enabled() }; } };
+  return { onControl, onConnection, onType, onTalk, onRequest, onEar, onTap, onEvent, tick, state, health: () => { const ty = typing(); return { homeAssistant: heard() && !ty?.own, voice: enabled() && !ty?.own, quiet: quiet(), mode: control?.mode || null, typing: !!ty?.on && enabled() }; } };
 }

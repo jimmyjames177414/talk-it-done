@@ -1,4 +1,4 @@
-// A request that is typed on the page in the browser: what may be one, and which mode holds for it. It goes the way of a spoken one from
+// A request that is typed or spoken on the page in the browser: what may be one, and which mode holds for it. It goes the way of a spoken one from
 // there on, see onType() in desk.mjs. The mode stands in screen.json and is chosen in the terminal only, with scripts/screen.
 // And what stands on that page: an answer and a question to read, where speech.mjs makes them ready to be heard.
 import { keysOut, needs } from './speech.mjs';
@@ -13,10 +13,11 @@ export const typingOf = (browser, home = false) => browser?.typing === true && (
 export const plain = t => String(t).toWellFormed().replace(/\r\n?|[\u0085\u2028\u2029]/g, '\n').replace(/\t/g, ' ').replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u00ad\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\ufeff\u{e0000}-\u{e007f}]/gu, '').trim();
 // What the page sends, checked: only what has the right shape goes on, and nothing beside it. -> what desk.mjs takes, or null
 // Its age counts from here. The browser may have another clock, as one in Windows has beside WSL
+// talk: spoken while no session was open, so it has none. spoken: the words come from speech to text
 export function wish(d) {
-  if (!['type', 'yes', 'no', 'drop'].includes(d?.do) || typeof d.id !== 'string' || !UUID.test(d.id) || typeof d.n !== 'string' || !/^[\w-]{8,64}$/.test(d.n)) return null;
-  const w = { do: d.do, id: d.id, n: d.n, age: 0 };
-  if (d.do !== 'type') return w;
+  const talk = d?.do === 'talk'; if (!['type', 'talk', 'yes', 'no', 'drop'].includes(d?.do) || !talk && (typeof d.id !== 'string' || !UUID.test(d.id)) || typeof d.n !== 'string' || !/^[\w-]{8,64}$/.test(d.n)) return null;
+  const w = { do: d.do, ...(talk ? {} : { id: d.id }), n: d.n, age: 0, ...(d.do === 'type' && d.spoken === true ? { spoken: true } : {}) };
+  if (d.do !== 'type' && !talk) return w;
   const text = typeof d.text === 'string' ? plain(d.text) : '';
   return text && text.length <= LONGEST ? { ...w, text } : null;
 }
