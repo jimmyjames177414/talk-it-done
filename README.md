@@ -52,7 +52,7 @@ Everything in these pictures is made up. They are from the demo, except the five
 |---|---|
 | <img src="docs/pictures/settings.png" width="400" alt="The settings: the assistant, Just Rachel, Play everything, and the colour of the cows: ginger, black, cream, or a new one every day"> | <img src="docs/pictures/home-line.png" width="400" alt="The same home page, drawn with one white line"> |
 
-**And a little life, while nobody asks for anything.** Line Rachel is one line that draws everything. She has fifteen small stories, some with the whole family. A video of a minute shows who she is: [Meet Rachel](https://github.com/user-attachments/assets/7303edd1-0f38-4537-abde-64b122516ae3), also [as a file](docs/video/meet-rachel.mp4).
+**And a little life, while nobody asks for anything.** Line Rachel is one line that draws everything. She has fifteen small stories, some with the whole family. A video of a minute shows who she is: [Meet Rachel](docs/video/meet-rachel.mp4).
 
 | | |
 |---|---|
