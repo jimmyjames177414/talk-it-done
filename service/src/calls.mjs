@@ -28,7 +28,7 @@ export function when(at, now, half = false) {
 // keep(): something changed that has to be there after a new start
 export function createCalls({ saved = {}, now = Date.now, keep = () => {} }) {
   const ends = new Map(Object.entries(saved.ends || {}).flatMap(([id, e]) => Number.isFinite(e?.at) ? [[id, { at: e.at, kind: e.kind === 'failed' ? 'failed' : 'done', asked: e.asked === true, over: e.over === true, text: '' }]] : []));      // the last end of each session
-  const waits = new Map(); let since = Number.isFinite(saved.since) ? saved.since : now(), last = null, made = 0;
+  const waits = new Map(); let since = Number.isFinite(saved.since) ? saved.since : now(), last = null, made = [];      // made: the numbers of the last summaries
   const settle = id => { const e = ends.get(id); if (e && !e.over) { e.over = true; e.text = ''; keep(); } };
   return {
     saved: () => ({ since, ends: Object.fromEntries([...ends].map(([id, { at, kind, asked, over }]) => [id, { at, kind: kind === 'failed' ? kind : 'done', asked, over }])) }),
@@ -68,9 +68,9 @@ export function createCalls({ saved = {}, now = Date.now, keep = () => {} }) {
         else if (e?.at > from) { const g = gist(await read(s), wake); rows.push({ ...base, kind: 'done', ...g }); }
       }
       const order = ['needs', 'failed', 'done', 'works'];
-      return last = { n: made = till, from, till, rows: rows.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)), idle: sessions.length - rows.length };
+      made = [...made.slice(-9), till]; return last = { n: till, from, till, rows: rows.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)), idle: sessions.length - rows.length };
     },
-    told(n) { if (n === made && n > since) { since = n; keep(); } },
+    told(n) { if (made.includes(n) && n > since) { since = n; keep(); } },
     // For the board, for a minute: then its words are gone again
     card: () => { if (last && now() - last.till > 60_000) last = null; return last && { n: last.n, since: when(last.from, last.till, true), idle: last.idle, rows: last.rows }; },
   };
