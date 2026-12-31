@@ -9,13 +9,13 @@ const PRIVATE = [
   [/\b(?:sk|pk|rk|ghp|gho|ghs|ghu|github_pat|glpat|xox[abprs]|hf|npm)[-_][\w-]{8,}/gi, ' something private '],
   [/\b(?:AKIA|ASIA)[A-Z0-9]{12,}/g, ' something private '],
   // DB_PASSWORD=..., dbPassword=..., --token=... A number after "tokens" is a count
-  [new RegExp(`(?<![\\w-])((?:[\\w-]{0,40}[_-])?(?:${WORD.replaceAll(' ?', '')}|(?<=_)pass)s?(?:[_-]\\w+)*|\\w{1,40}(?:password|passwd|secret|token|apikey|accesskey))["'\`]?\\s*=(?!=)>?\\s*(?!(?<=tokens\\s*=\\s*)\\d+\\b)${VALUE}`, 'gi'), '$1 is something private'],
+  [new RegExp(`(?<![\\w-])((?:[\\w-]{0,40}[_-])?(?:${WORD.replaceAll(' ?', '')}|(?<=_)pass)s?(?:[_-][a-z0-9]{1,20}){0,4}|\\w{1,40}(?:password|passwd|secret|token|apikey|accesskey))["'\`]?\\s*=(?!=)>?\\s*(?!(?<=tokens\\s*=\\s*)\\d+\\b)${VALUE}`, 'gi'), '$1 is something private'],
   // The password is ..., "db_password": ..., password for admin: ..., password (admin): ...
   [new RegExp(`\\b((?:[\\w-]{0,40}[_-]|\\w{1,40}(?=password|secret|token))?(?:${WORD}|connection string|bearer))\\b["'\`*]*(?:${IS}|\\s+to\\s+${PLAIN}${VALUE})`, 'gi'), '$1 is something private'],
   [new RegExp(`\\b((?:${WORD})(?: (?:for|on|at)(?: [\\w@.-]+){1,4}?| \\([^()\\n]{1,40}\\)))["'\`*]*${IS}`, 'gi'), '$1 is something private'],
-  [/\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, ' an email address '],
+  [/(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, ' an email address '],
   [/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, ' an ID '],
-  [/(?<![\w])(?=[\w+/=-]*\d)(?=[\w+/=-]*[a-zA-Z])[\w+/=-]{20,}/g, ' an ID '],
+  [/(?<![\w+/=-])(?=[\w+/=-]*\d)(?=[\w+/=-]*[a-zA-Z])[\w+/=-]{20,}/g, ' an ID '],
   [/\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,}\b/gi, ' an ID '],
   [/\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b/g, ' an address '],
   [/\b\d(?:[ -]?\d){11,18}\b/g, ' a long number '],

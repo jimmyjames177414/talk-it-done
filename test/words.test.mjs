@@ -138,3 +138,7 @@ test('"never mind" and its kin take a request back, but only at its end and as a
   assert.deepEqual(takenBack('Disregard that last.'), { rest: '', last: true, firm: true }); assert.equal(takenBack('Uh, no. Never mind.').rest, '');
   const t0 = performance.now(); takenBack('no, wait, oh '.repeat(80)); takenBack(`${'a b, '.repeat(200)}never mind you`); assert.ok(performance.now() - t0 < 200, 'a long sentence takes no time');
 });
+test('an odd text does not hold up the service', () => {
+  for (const odd of ['token_', 'passwords_ab_', 'a@b', 'secret for a b ', 'password is "']) { const at = performance.now(); toSpeech(odd.repeat(5000), ['computer']); assert.ok(performance.now() - at < 1500, `${odd}: ${Math.round(performance.now() - at)} ms`); }
+  assert.match(toSpeech('It is x-anna.lee+a@example.com, and AB-1234567890abcdefghij12.', []), /an email address, and an ID/);
+});
