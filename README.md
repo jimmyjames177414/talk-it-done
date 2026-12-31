@@ -128,7 +128,7 @@ scripts/screen                   # prints an address: open it in a browser on th
 
 It is the page of the demo with your sessions on it: what each does, what you asked it last and what it said. No Home Assistant and no Echo. **Click a session and type to it** below the page: the
 answer stands there. It begins in the mode **Conversation only**, so a session may read and answer, and change nothing until you type in its own terminal again. `scripts/screen --mode` picks another one, `scripts/screen --typing off`
-ends the typing. A session that was open before the install takes nothing until you typed in its terminal once. Only this PC can open the page, and that address works once: [docs/browser.md](docs/browser.md).
+ends the typing. Above the page you switch on that [it calls you](docs/browser.md#it-calls-you) when a session needs you or is done. A session that was open before the install takes nothing until you typed in its terminal once. Only this PC can open the page, and that address works once: [docs/browser.md](docs/browser.md).
 
 **3. Home Assistant.** You have none:
 
@@ -211,6 +211,7 @@ Keep a Show off Wi-Fi until it is unlocked: Amazon closes these ways in with upd
 | "What sessions are running?", "What sessions are you running?" | Names and states |
 | "Switch to website" | That session hears you from now on, until you have not spoken to it for half an hour |
 | "What are you working on?" | What it is doing, and the last thing you asked it |
+| "What did I miss?", "What happened?", "Catch me up" | Who needs you, what failed, what is done and what still works, in about half a minute, since you last asked. It costs no use of Claude |
 | "Investigate the failing tests" (any sentence) | Goes to the chosen session, word for word |
 | "Tell menu to list the open bugs" | Goes to that session, which is then the chosen one |
 | "Read your last response" | All of it. The wake word, or a tap on the words, ends it |
@@ -257,6 +258,7 @@ Rachel and the family are ours, shown as an example. Put in your own.
 - **The Voice switch** in Home Assistant turns everything off, also in the middle of a task.
 - **What you type on the page in the browser** goes by the same rules, through the same guard. A yes there is a click on the button, and a typed one does not count.
   `scripts/screen --typing off` ends it, also in the middle of a task.
+- **A notification of that page** has the name of a session and a few of its words on your screen, and Windows or your desktop may keep it in a list. A tick hides both.
 - **What goes out:** your requests and the files a session reads go to Anthropic, as with everything you type into Claude Code. Your voice stays on this PC with an Echo Show or a headset.
   Talk It Done sends nothing to its author and has no statistics.
 

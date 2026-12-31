@@ -24,14 +24,14 @@ test('every link in the texts leads to a file that is there', () => {
   for (const f of texts) for (const [, to] of readFileSync(join(REPO, f), 'utf8').matchAll(/\]\((?!https?:|#|mailto:)([^)#\s]+)/g)) assert.ok(existsSync(join(REPO, dirname(f), to)), `${f}: ${to}`);
 });
 test('settings: a default for each, and what cannot be right becomes the default', () => {
-  assert.deepEqual(settings(), { wakeWord: 'computer', wakeWords: DEFAULTS.wakeWords, hours: { from: '07:00', to: '23:00' } });
+  assert.deepEqual(settings(), { wakeWord: 'computer', wakeWords: DEFAULTS.wakeWords, notify: 'all', quietHours: null, hours: { from: '07:00', to: '23:00' } });
   for (const bad of [{ wakeWord: '<b>' }, { wakeWord: 7 }, { wakeWords: ['x"'] }, { hours: { from: '23:00', to: '07:00' } }, { hours: { from: '7', to: '23:00' } }, null]) assert.deepEqual(settings(bad), settings(), JSON.stringify(bad));
   const s = settings({ wakeWord: 'Jarvis', hours: { from: '06:30', to: '22:00' } }); assert.equal(s.wakeWord, 'jarvis'); assert.ok(s.wakeWords.includes('jarvis') && s.wakeWords.includes('alexa')); assert.equal(s.hours.from, '06:30');
 });
 test('scripts/settings changes config.json and says so, and leaves the rest of it alone', () => {
   assert.match(run('settings', '--wake-word', 'alexa').text, /run .*install first/); const dir = join(ROOT, '.config/talk-it-done'), file = join(dir, 'config.json'), read = () => JSON.parse(readFileSync(file, 'utf8')); mkdirSync(dir, { recursive: true }); writeFileSync(file, '{"secret":"SECRET","mqtt":{}}');
   const r = run('settings', '--wake-word', 'Alexa', '--hours', '06:00-22:30', '--alias', 'site=menu'); assert.equal(r.code, 0, r.text); assert.deepEqual(read(), { secret: 'SECRET', mqtt: {}, wakeWord: 'alexa', hours: { from: '06:00', to: '22:30' }, aliases: { site: 'menu' } }); assert.doesNotMatch(r.text, /SECRET/);
-  for (const bad of [['--wake-word', '<x>'], ['--hours', '9-5'], ['--alias', 'x']]) { const was = read(); assert.equal(run('settings', ...bad).code, 1); assert.deepEqual(read(), was); }
+  for (const bad of [['--wake-word', '<x>'], ['--hours', '9-5'], ['--alias', 'x'], ['--notifications', 'loud'], ['--quiet-hours', '22:00'], ['--quiet-hours', '9-7']]) { const was = read(); assert.equal(run('settings', ...bad).code, 1); assert.deepEqual(read(), was); }
 });
 test('the demo: its pages for this PC only, whole in themselves, and also as files', { timeout: 90_000 }, async () => {
   const free = createServer(); await new Promise(r => free.listen(0, '127.0.0.1', r)); const { port } = free.address(); await new Promise(r => free.close(r));

@@ -3,11 +3,13 @@ body{margin:0;min-height:100vh;background:#15171f;color:#e9e6dc;font:17px/1.5 sy
 h1{font-size:26px;margin:0}p{margin:0;max-width:960px;text-align:center;color:#b9b5a8}#show{padding:26px 34px;border-radius:30px;background:#26282f;box-shadow:0 18px 50px #0008}
 iframe{display:block;width:960px;height:455px;border:0;border-radius:6px;background:#000}#ways{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;max-width:960px}
 button{font:inherit;color:inherit;background:#31343f;border:1px solid #4a4e5d;border-radius:10px;padding:9px 16px;cursor:pointer}button:hover{background:#3d414f}button:focus-visible{outline:3px solid #ffd37a}button[aria-pressed=true]{background:#ffd37a;color:#17130a}#says{min-height:26px}
-@media(max-height:760px){body{gap:12px;padding-top:12px}h1{display:none}}body.bare{padding:0;gap:0;background:#000}body.bare>:not(#show){display:none}body.bare #show{padding:0;border-radius:0}
+@media(max-height:760px){body{gap:12px;padding-top:12px}h1{display:none}}body.bare{padding:0;gap:0;background:#000}body.bare>:not(#show):not(dialog){display:none}body.bare #show{padding:0;border-radius:0}
 {{typing.css}}
+{{calls.css}}
+#bar{position:static}#bar[hidden]{display:none}
 </style></head><body>
 <h1>Talk It Done</h1><p>What stands on the Echo Show. Sessions, numbers and answers are made up, and nothing is sent anywhere. Swipe with the mouse, or tap.</p>
-<div id="ways"></div><p id="says" aria-live="polite"></p><div id="show"><iframe id="page" title="The page on the Echo Show"></iframe><div id="type" hidden></div></div>
+<div id="ways"></div><p id="says" aria-live="polite"></p><div id="show"><div id="bar" hidden></div><iframe id="page" title="The page on the Echo Show"></iframe><div id="type" hidden></div></div>
 <script>
 // Plays the PC: it calls the page's functions as service/src/screen.mjs does, and asks it with poll() what was tapped.
 // In the address: ?who=line, ?do=ask (one of WAYS, at once), ?bare=1 (the page alone, for pictures)
@@ -27,7 +29,11 @@ const can=(id,st)=>['choose','read',...(['idle','background'].includes(st)?['go'
 // The field below the page, only after its button: a Show has none. What is typed gets a made-up answer.
 let types=null,field=false;      // field: from then on the page is as one has it without Home Assistant, without the buttons
 const typing=typingPanel(document.getElementById('type'),{frame:page,room(){},async say(d){if(d.do!=='type')return'';const t=types={id:d.id,n:d.n,state:'heard',text:''},say=(state,ms)=>setTimeout(()=>{if(types!==t)return;t.state=state;if(state==='done'){const s=S.find(s=>ID(s[0])===d.id);if(s){s[2]='idle';s[3]='';s[4]=0;s[6]='This is the try-out, so nobody read that. In your own page the answer of the session stands here.'}}else{const s=S.find(s=>ID(s[0])===d.id);if(s){s[2]='working';s[3]='thinking';s[4]=0;s[5]=d.text}}board()},ms);say('work',600);say('done',5000);return''}});
-const board=()=>{const b=boardNow();if(field){b.typing={on:true,own:true,mode:'conversation'};for(const s of b.sessions){s.can=[];s.chosen=false}page().document.body.classList.add('look')}page().sessions(b);typing.board(b)};
+{{calls.js}}
+// The bar above the page, only after its button: a Show has none. Made-up calls, but the sounds are the real ones, and so is a notification where the browser allows it
+let calling=[],caught=null;const calls=callPanel(document.getElementById('bar'),{frame:page});
+const MISSED=()=>({n:Date.now(),since:'2:10 PM',idle:1,rows:[{id:ID(2),kind:'needs',name:'Garden planner',text:'It wants to run a command.'},{id:ID(3),kind:'done',name:'Photo album',text:'All 412 pictures have a day now.'},{id:ID(1),kind:'works',name:'Website',text:''}]});
+const board=()=>{const b=boardNow();b.calls={why:'',list:calling};b.missed=caught;calls.board(b);if(field){b.typing={on:true,own:true,mode:'conversation'};for(const s of b.sessions){s.can=[];s.chosen=false}page().document.body.classList.add('look')}page().sessions(b);typing.board(b)};
 const boardNow=()=>({voice:true,note,sessions:now().map(([i,name,state,doing,min,asked,said,repo,branch])=>({id:ID(i),name,state,doing,since:Date.now()-min*MIN,asked,said,model:'Opus 5.6',effort:'medium',used:null,repo,branch,account:'',chosen:i===chosen,yours:false,held:'',tell:i===3,ask:null,can:can(i,state),no:state==='waiting'?'It waits for you in its terminal. Until you answer there it takes nothing.':'',typed:types&&types.id===ID(i)?types:null})),
  closed:[{id:ID(7),name:'Birthday card',at:Date.now()-26*60*MIN,repo:'cards'},{id:ID(8),name:'Tax folder',at:Date.now()-50*60*MIN,repo:'papers'}]});
 const T=(a,k,task,minutes,state='works')=>({id:`a${a}${k}`,task,minutes,state});
@@ -46,6 +52,8 @@ const WAYS={
  late:['Heard too late',async m=>{page().home();const t=turn('Water the tomatoes tomorrow','tomatoes');tell(t,'late');page().mood('listening',false);await wait(600);page().mood('resting',false);says('It was not sent. "Send it" on the bubble sends it after all.')}],
  sessions:['Sessions',async()=>page().openPage('sessions')],
  type:['Type to a session',async()=>{field=true;board();page().oneOpen(ID(3));says('Below the page, only in a browser. In this try-out nothing is sent anywhere.')}],
+ calls:['It calls you',async m=>{document.getElementById('bar').hidden=false;calling=[];board();says('Only in a browser. Switch "Calls" on, then a made-up session needs you after a moment, and another one is done.');for(let i=0;i<120&&document.getElementById('bar').textContent.includes('Calls: off');i++){await wait(500);if(m!==run)return}await wait(2500);if(m!==run)return;const at=Date.now();calling=[{n:'a'+at,id:ID(2),kind:'waiting',name:'Garden planner',asked:true,text:'It wants to run a command.',at,say:true}];board();await wait(5000);if(m!==run)return;calling=[...calling,{n:'b'+at,id:ID(3),kind:'done',name:'Photo album',asked:true,text:'All 412 pictures have a day now.',at,say:true}];board()}],
+ missed:['What did I miss?',async()=>{document.getElementById('bar').hidden=false;board();document.querySelector('#bar button').click()}],
  agents:['Agents',async()=>{agents();page().openPage('agents');says('Four agents for two sessions. The lines split and come together as they come and go.')}],
  stories:['Little stories',async m=>{if(who!=='line'){load('line');await wait(1800);if(m+1!==run)return}page().home();await wait(400);const of=page().playAll.of,all=of.list;of.list=()=>all().filter(s=>s.story);const n=page().playAll.start();of.list=all;says(n?`Line Rachel plays her ${n} little stories, one after another. A tap ends it.`:'This browser asks for less motion, so she stands still.')}],
  numbers:['With and without numbers',async()=>{bare=!bare;page().home();page().numbers(today());says(bare?'No my-day.json: the page closes the gaps.':'With the numbers of examples/my-day.json.')}],
@@ -60,6 +68,7 @@ let seen='';function taps(){let p;try{p=JSON.parse(page().poll())}catch{return}i
  if((t.do==='yes'||t.do==='no')&&open){const o=open;open=null;run++;page().confirm(null);page().mood('resting',false);if(t.do==='no'){tell(o.t,'no');says('Nothing was deleted.')}else{tell(o.t,'work');says('');const m=run;setTimeout(()=>m===run&&speak(o.t,'Done. The 14 drafts are gone, and nothing else.',m),1800)}continue}
  if(t.do==='resend'){const o=list.find(x=>x.n===t.n);if(o){tell(o,'work');const m=++run;setTimeout(()=>m===run&&speak(o,'I put it on the list for tomorrow.',m),1800)}continue}
  if(t.do==='hush'){run++;page().mood('resting',false);for(const x of list)if(x.state==='speaking')x.state='done';page().turns(list);continue}
+ if(t.do==='missed'){caught=MISSED();board();caught=null;continue}
  if(t.do==='look'||t.do==='closed')continue;
  if(t.do==='choose')chosen=now().find(s=>ID(s[0])===t.id)?.[0]||chosen;note={n:Date.now(),text:t.do==='choose'?`What you say next goes to ${[...S,...MORE].find(s=>s[0]===chosen)[1]}.`:'This is the try-out: nothing was sent.'};board()}}
 function load(id){who=id;run++;list=[];open=null;F.src=local?`${id}.html`:`/${id}.html`;for(const b of document.querySelectorAll('[data-who]'))b.setAttribute('aria-pressed',b.dataset.who===id)}

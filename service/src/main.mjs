@@ -45,7 +45,7 @@ const client = !voice ? { connected: false, on() {}, publish: (_topic, _text, _h
 // What will be spoken carries the voice it is for, see voices.mjs
 const cast = createCast({ file: join(dirname(CONFIG), 'voice.json') });
 const publish = (kind, body) => { if (client.connected) client.publish(T(kind), seal(config.secret, T(kind), { ts: Date.now(), ...(kind === 'state' ? body : cast.mark(body)) }), { qos: kind === 'state' ? 0 : 1 }); };
-const claude = createClaude({ state: STATE });
+const claude = createClaude({ state: STATE }); claude.followEnds(true);
 // For the Show's screen, if screen.mjs keeps one: it takes the file away as it reads it
 const tell = (file, body) => { if (existsSync(join(file, '..'))) writePrivate(file, JSON.stringify({ at: Date.now(), ...body })); };
 const video = {

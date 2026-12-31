@@ -54,6 +54,6 @@ try {
   else {
     if (!dropBrowser()) console.log('There is no page in the browser to take away.'); else done('the page in the browser is gone, and its key with it');
     if (!read(CONFIG)?.mqtt?.url && systemctl('is-active', UNIT).ok) { systemctl('stop', UNIT); done('stopped the service: without a broker nobody uses it now'); }
-    if (existsSync(STATE)) createClaude({ state: STATE }).restrainTyped();      // what still works on a typed request may only read from here on
+    if (existsSync(STATE)) { const c = createClaude({ state: STATE }); c.restrainTyped(); if (!systemctl('is-active', UNIT).ok) c.followEnds(false); }      // what still works on a typed request may only read from here on
   }
 } catch (err) { console.error(`Stopped: ${err.message}`); process.exitCode = 1; }

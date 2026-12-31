@@ -19,7 +19,8 @@
 //   seen/<session>.json     written here when that prompt reaches Claude: { id, size } (size: of the transcript then)
 //   released/<session>.json written here once a typed prompt followed that spoken one: { id }
 //   checkin/<session>.json  written here on every event; the service sends no prompt to a session without one
-//   follow/<session>        the service wants this session's endings (follow-all: every session's)
+//   follow/<session>        the service wants this session's endings (follow-all: every session's; follow-ends: only that
+//                           each one ended, without a word of what it wrote)
 //   agents/<session>/<id>   agents a voice turn did not start
 //   events/*.json           one file per event for the service, which deletes each as it reads it
 //
@@ -210,10 +211,11 @@ function main() {
     process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: (rec.typed ? typedRules : spokenRules)(rec.mode, rec.sure) } }));
     return;
   }
-  if ((event === 'Stop' || event === 'StopFailure') && (existsSync(at('follow', sid)) || existsSync(at('follow-all')))) {
+  const followed = existsSync(at('follow', sid)) || existsSync(at('follow-all'));
+  if ((event === 'Stop' || event === 'StopFailure') && (followed || existsSync(at('follow-ends')))) {
     const rec = voiceTurn(d);
     emit({ type: event === 'Stop' ? 'stop' : 'error', session: sid, id: rec?.id || null, prompt: d.prompt_id || null, at: Date.now(),
-      text: String(d.last_assistant_message || '').slice(0, 60_000), error: event === 'StopFailure' ? String(d.error || 'unknown').slice(0, 80) : undefined });
+      text: followed ? String(d.last_assistant_message || '').slice(0, 60_000) : '', error: event === 'StopFailure' ? String(d.error || 'unknown').slice(0, 80) : undefined });
   }
 }
 

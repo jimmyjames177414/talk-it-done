@@ -58,6 +58,9 @@ export function createClaude({ state, home = homedir(), ...more }) {
   }
   const followAll = on => on ? writeFileSync(at('follow-all'), '', { mode: 0o600 }) : rmSync(at('follow-all'), { force: true });
 
+  // That a session has finished, of every session and without a word of it: for "What did I miss?" and the calls of the page
+  const followEnds = on => on ? writeFileSync(at('follow-ends'), '', { mode: 0o600 }) : rmSync(at('follow-ends'), { force: true });
+
   // Claude's newest written answer, read from the end of the transcript
   async function lastAnswer(s) {
     const path = all.transcript(s);
@@ -100,5 +103,5 @@ export function createClaude({ state, home = homedir(), ...more }) {
       if (UUID.test(id) && !liveIds.has(id) && old(at(d, f))) forget(id);
     }
   }
-  return { sessions: all.list, status: all.status, turnedBack: all.turnedBack, guarded, mark, unmark, restrain, restrainTyped, unsure, follow, unfollow, followAll, send: all.send, stop: all.stop, lastAnswer, past: all.past, resume: all.resume, events, tidy, eventsDir: at('events') };
+  return { sessions: all.list, status: all.status, turnedBack: all.turnedBack, guarded, mark, unmark, restrain, restrainTyped, unsure, follow, unfollow, followAll, followEnds, send: all.send, stop: all.stop, lastAnswer, past: all.past, resume: all.resume, events, tidy, eventsDir: at('events') };
 }

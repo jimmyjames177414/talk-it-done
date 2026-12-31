@@ -18,7 +18,7 @@ export const READS = [
     look: () => { try { return !hookProblem(readSettings(settingsOf('.claude'))) && 'in place'; } catch { return false; } } },
   { data: 'Secret, broker login, settings', needed: true, file: '`~/.config/talk-it-done/config.json`', fills: '`scripts/install`, then `scripts/settings`', without: 'the service does not start',
     look: () => !!json(CONFIG)?.secret && 'made' },
-  { data: 'Home Assistant with a Mosquitto broker', needed: true, voice: true, file: 'its address, `mqtt.url` in `config.json`', fills: '`scripts/home-assistant`, or your own', without: 'no voice at all: your sessions stand in a browser (`scripts/screen`), and there you type to them',
+  { data: 'Home Assistant with a Mosquitto broker', needed: true, voice: true, file: 'its address, `mqtt.url` in `config.json`', fills: '`scripts/home-assistant`, or your own', without: 'no voice at all: your sessions stand in a browser (`scripts/screen`), and there you type to them, and it calls you',
     look: () => json(CONFIG)?.mqtt?.url },
   { data: 'Speech to text, text to speech', needed: false, file: 'two programs on this PC', fills: '`scripts/speech`', without: 'an Echo without Alexa neither hears nor speaks',
     look: () => SPEECH_UNITS.every(u => existsSync(unitFile(u))) && 'installed' },

@@ -1,5 +1,6 @@
 /* A field to type to the session that is open in full, below the page of the Show and never on a Show itself. browser.html and scripts/demo put it in.
    o.frame() is the window of the page, o.say(request) brings one to the PC and tells '' or why not, o.room() makes room when the field comes or goes.
+   o.own(words), when it is there, takes what is meant for Talk It Done itself, and then nothing is sent.
    It lies outside the page: when the program starts anew the page is loaded again, and what stands in the field stays. All that comes from the PC is put in as text only */
 function typingPanel(box,o){
 const HIGH=236,MOST=4000,WAIT=15000,LOST='No word came back whether it was taken. Look at the session before you send it again.',MODE={conversation:'Conversation only. The session may read and answer, and change nothing.',supervised:'Supervised. The session may read. For everything else it asks in its terminal.',act:'Acts without a yes. The usual ways to delete, publish or write to a person wait for your Yes.'};
@@ -47,7 +48,7 @@ function draw(){const s=find(who),y=wants();follow(s);const p=sent.get(who),t=s&
  const can=!!s&&y.on&&!s.no&&!waits;field.readOnly=!!(p&&p.going);go.disabled=!can||!!(p&&p.going)||!field.value.trim();
  const ph='Type to '+name;if(field.placeholder!==ph){field.placeholder=ph;field.setAttribute('aria-label',ph)}
  put(md,'Mode: '+(MODE[y.mode]||MODE.conversation)+(y.own?' Change it in a terminal: scripts/screen --mode '+(y.mode==='supervised'?'conversation':'supervised'):' Change it in Home Assistant.'))}
-function send(){const text=field.value,id=who;draw();if(go.disabled)return;const p={n:crypto.randomUUID(),text,at:now(),going:true,taken:false,no:'',last:'',seen:now(),prev:sent.get(id)};if(p.prev)p.prev.prev=null;notes.delete(id);sent.set(id,p);act=now();draw();
+function send(){const text=field.value,id=who;draw();if(go.disabled)return;if(o.own&&o.own(text)){field.value='';return draw()}const p={n:crypto.randomUUID(),text,at:now(),going:true,taken:false,no:'',last:'',seen:now(),prev:sent.get(id)};if(p.prev)p.prev.prev=null;notes.delete(id);sent.set(id,p);act=now();draw();
  o.say({do:'type',id,n:p.n,text}).then(no=>{if(no&&!p.taken){p.going=false;p.no=no}},()=>{if(!p.taken){p.going=false;p.no='The program on this PC does not answer. '+LOST}}).then(()=>{if(who===id)draw()})}
 const tell=(what,n)=>{const id=who,at=stand(find(id)),not=no=>{if(no&&stand(find(id))===at){pressed=0;note(id,no);if(who===id)draw()}};pressed=now();notes.delete(id);draw();field.focus({preventScroll:true});o.say({do:what,id,n}).then(not,()=>not(LOST))};
 go.onclick=send;field.oninput=()=>{act=now();const p=sent.get(who);if(p&&!p.going)p.no='';notes.delete(who);draw()};

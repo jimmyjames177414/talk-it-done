@@ -61,7 +61,11 @@ export function typable(html, assistant) {
   for (const [a, b] of [...TYPE[assistant === 'line' ? 'line' : 'rachel'], ...LOOKS]) { if (html.split(a).length !== 2) throw new Error(`the page has changed: not exactly one "${a.slice(0, 40)}"`); html = html.replace(a, () => b); }
   return html;
 }
-export const page = (v, scenes = true, assistant = 'rachel', voice = true, typing = false) => (typing ? h => typable(h, assistant) : h => h)((assistant === 'line' ? linePage(scenes) : showPage(ASSISTANTS.find(a => a.id === assistant)?.page || 'show.html', scenes)))
+// Every page in a browser, also one that cannot be typed on: "What did I miss?" and a notification open a session in full, and the first is asked for by the way of a tap
+const OPEN = { rachel: ["window.openPage=function(p){", "window.showOne=function(id){if(!find(id))return false;if(settled!==SES)openPage('sessions');one=id;piece=0;drawOne();return true};window.tapped=function(w){push({do:w})};\nwindow.openPage=function(p){"],
+  line: ["window.openPage=p=>{", "window.showOne=id=>{if(!board||!board.sessions.some(s=>s.id===id))return false;if(at!==SES)openPage('sessions');one=id;more=false;piece=0;cameUp=now();change('sessions');return true};window.tapped=w=>push({do:w});\nwindow.openPage=p=>{"] };
+export const openable = (html, assistant) => { const [a, b] = OPEN[assistant === 'line' ? 'line' : 'rachel']; if (html.split(a).length !== 2) throw new Error(`the page has changed: not exactly one "${a}"`); return html.replace(a, () => b); };
+export const page = (v, scenes = true, assistant = 'rachel', voice = true, typing = false, browser = false) => (h => browser ? openable(h, assistant) : h)((typing ? h => typable(h, assistant) : h => h)((assistant === 'line' ? linePage(scenes) : showPage(ASSISTANTS.find(a => a.id === assistant)?.page || 'show.html', scenes))))
   .replaceAll('{{voice}}', () => String(voice)).replaceAll('{{wake}}', () => word(own.wakeWord)).replaceAll('{{tap}}', () => PAUSES ? 'pause the video' : 'stop listening').replaceAll('{{hours}}', () => text([Math.floor(clockHour(own.hours.from)), Math.ceil(clockHour(own.hours.to))])).replaceAll('{{assistants}}', () => text({ now: assistant, all: ASSISTANTS.map(({ id, name }) => ({ id, name })) }))
   .replace(/<\/body>(?![^]*<\/body>)/, () => `<script>window.assistant=${text(assistant)};numbers(${text(v)})</script></body>`);
 
@@ -133,7 +137,7 @@ export function createScreen({ config, now = Date.now, log = console.log, dir = 
   const HERE = "typeof mood==='function'&&", open = () => film !== 'gone', busy = () => open() || talkUntil > now();
 
   const onePage = job => { const mine = paging.then(job); paging = mine.catch(() => {}); return mine; };       // the daily page and another assistant's never go over together
-  const upload = (id, html = page(all, config.scenes, id, config.voice, !!config.typing)) => deliver('/api/files/upload?root=app&path=talk-it-done.html', html, 'text/html');
+  const upload = (id, html = page(all, config.scenes, id, config.voice, !!config.typing, !!config.browser)) => deliver('/api/files/upload?root=app&path=talk-it-done.html', html, 'text/html');
   const load = () => deliver(...command('loadUrl', { url: SHOWN }));
   // -> true when the screen has these numbers. The page itself goes over at the start, when it is gone, and once a day
   const send = v => onePage(async () => {
@@ -145,7 +149,7 @@ export function createScreen({ config, now = Date.now, log = console.log, dir = 
       loadedAt = 0;                                  // a send that fails halfway leaves the screen in an unknown state
       let id = chosen(choice), html;
       // The line's page is put together from an engine made elsewhere. When that fails the Show does not stay empty
-      try { html = page(all, config.scenes, id, config.voice, !!config.typing); } catch (err) { log(`the page of the chosen assistant cannot be made, the first one stays: ${err.message}`); choose(id = ASSISTANTS[0].id, choice); html = page(all, config.scenes, id, config.voice, !!config.typing); }
+      try { html = page(all, config.scenes, id, config.voice, !!config.typing, !!config.browser); } catch (err) { log(`the page of the chosen assistant cannot be made, the first one stays: ${err.message}`); choose(id = ASSISTANTS[0].id, choice); html = page(all, config.scenes, id, config.voice, !!config.typing, !!config.browser); }
       await upload(id, html); await load(); who = id;
     } catch (err) { say(err.message, err.message); return false; }
     loadedAt = t;

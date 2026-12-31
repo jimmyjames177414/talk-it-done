@@ -9,6 +9,9 @@
 | Hours of Voice, its switch, quiet hours | 07:00 to 23:00 | Home Assistant, dashboard Talk It Done |
 | What a spoken request may do | read only | Home Assistant, Mode |
 | What is announced | everything of the sessions you spoke to | Home Assistant, Notifications |
+| What may call you from [the page in the browser](browser.md#it-calls-you) | all | With Home Assistant its Notifications. Without it `scripts/settings --notifications all`, `finished` (only what is done), `attention` (only what needs you) or `silent` |
+| Quiet hours, when nothing calls you there | none | With Home Assistant its quiet hours. Without it `scripts/settings --quiet-hours 22:00-07:00`, or `none` |
+| Whether the page calls you, for which sessions, how loud, and whether names are hidden | off, all that need you, the done ones you asked for here, half, shown | "Calls" above the page, for each browser |
 | Session that hears you when you name none | the one you spoke to last | `scripts/settings --default-session website`, or `none` |
 | Your own name for a session | none | `scripts/settings --alias site=menu-redesign` |
 | Voice | `piper-ljspeech-high` | `scripts/speech --voices` lists them, `scripts/speech --voice <name>` takes one |

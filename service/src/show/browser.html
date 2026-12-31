@@ -2,7 +2,8 @@
 html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{position:absolute;left:0;top:0;width:960px;height:455px;border:0;transform-origin:0 0}
 #says{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);box-sizing:border-box;width:min(560px,92vw);padding:18px 24px;border-radius:16px;background:#2c3264;color:#fff6e4;font:20px/1.45 system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #ffd37a}#says:empty{display:none}#type{position:fixed}
 {{typing.css}}
-</style></head><body><iframe id="page" title="Your Claude Code sessions" sandbox="allow-scripts allow-same-origin"></iframe><div id="type" hidden></div><div id="says" role="status"></div><script>
+{{calls.css}}
+</style></head><body><div id="bar"></div><iframe id="page" title="Your Claude Code sessions" sandbox="allow-scripts allow-same-origin"></iframe><div id="type" hidden></div><div id="says" role="status"></div><script>
 // The frame around the page of the Show: it asks the PC what to do next (service/src/browser.mjs), does it in the page, and tells what came of it.
 // After the # of the address, which a browser sends to nobody, stands a code that works once. It is traded for the key, and the key is kept in this browser for this address only
 const F=document.getElementById('page'),tab=crypto.randomUUID(),says=t=>{const e=document.getElementById('says');if(e.textContent!==t)e.textContent=t},wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -11,11 +12,14 @@ try{key=localStorage.getItem('talk-it-done')||''}catch{}
 if(location.hash)history.replaceState(null,'','/');
 addEventListener('hashchange',()=>location.reload());       // the address with a code, put into a tab that is open already
 {{typing.js}}
+{{calls.js}}
+// Above the page: "What did I miss?", and whether and how it calls
+const calls=callPanel(document.getElementById('bar'),{frame:()=>F.contentWindow});
 // Below the page stands the field for a session that is open in full. Its height never changes, so nothing moves while somebody types
-const T=document.getElementById('type'),fit=()=>{const low=T.hidden?0:typing.high,s=Math.min(innerWidth/960,Math.max(120,innerHeight-low)/455),y=Math.max(0,(innerHeight-low-455*s)/2),w=Math.min(innerWidth,Math.max(960*s,760));F.style.transform=`translate(${(innerWidth-960*s)/2}px,${y}px) scale(${s})`;
+const T=document.getElementById('type'),fit=()=>{const low=T.hidden?0:typing.high,top=calls.high,s=Math.min(innerWidth/960,Math.max(120,innerHeight-low-top)/455),y=top+Math.max(0,(innerHeight-low-top-455*s)/2),w=Math.min(innerWidth,Math.max(960*s,760));F.style.transform=`translate(${(innerWidth-960*s)/2}px,${y}px) scale(${s})`;
   Object.assign(T.style,{left:(innerWidth-w)/2+'px',top:y+455*s+'px',width:w+'px',height:low+'px'})};
 // Its own way to the PC, with the key and only from the tab that has the page. -> '' when it is on its way, else why not
-const typing=typingPanel(T,{frame:()=>F.contentWindow,room:()=>fit(),async say(d){const r=await fetch('/say',{method:'POST',headers:{authorization:`Bearer ${key}`,'content-type':'application/json'},body:JSON.stringify({tab,...d}),signal:AbortSignal.timeout(8000)});
+const typing=typingPanel(T,{frame:()=>F.contentWindow,room:()=>fit(),own:t=>calls.typed(t),async say(d){const r=await fetch('/say',{method:'POST',headers:{authorization:`Bearer ${key}`,'content-type':'application/json'},body:JSON.stringify({tab,...d}),signal:AbortSignal.timeout(8000)});
   if(r.status===409)return'Another tab has the page now, or it is just coming back. Nothing was sent.';if(!r.ok&&r.status<500)return'This page may not send. Nothing was sent.';if(!r.ok)throw 0;return(await r.json()).no}});
 addEventListener('resize',fit);fit();
 // The page allows only scripts that carry its number of today, so what the PC wants done goes in as one of these
@@ -26,11 +30,12 @@ async function next(){
   if(code)await trade();
   const r=await fetch('/next',{method:'POST',headers:{authorization:`Bearer ${key}`,'content-type':'application/json'},body:JSON.stringify({tab,take,got}),signal:AbortSignal.timeout(40000)});
   if(r.status===401){says('This browser has no key to this page, or the code in the address was used already or is too old. Run scripts/screen on this PC again and open the address that it prints.');return false}
-  if(r.status===409){moved=true;says('This page is open in another tab. It comes back here when you click here.');return false}
+  if(r.status===409){moved=true;calls.lost();says('This page is open in another tab. It comes back here when you click here.');return false}
   if(!r.ok)throw 0;const c=await r.json(),lag=Date.now()-c.now;lags=[...lags.slice(-4),lag];take=false;got=null;missed=0;says('');
-  if(c.do==='page'){const there=new Promise(r=>{F.onload=r});F.contentWindow.location.replace(c.src);await Promise.race([there,wait(10000)]);typing.loaded()}
+  if(c.do==='page'){const there=new Promise(r=>{F.onload=r});F.contentWindow.location.replace(c.src);await Promise.race([there,wait(10000)]);typing.loaded();calls.loaded()}
   // One that this tab slept over is not done any more: it took much longer than the last ones did. The two clocks need not agree
   if(c.do==='run'&&lag-Math.min(...lags)<c.ms)got={id:c.id,data:run(c.code)};
+  calls.look();       // here, and by no timer: in a tab behind others those run once a minute
   return true}
 async function live(){for(;;)try{if(!await next())return}catch{if(++missed>2)says('The program on this PC does not answer. This page goes on by itself when it is back.');await wait(1000)}}
 function again(){if(!moved||document.hidden)return;moved=false;take=true;says('');live()}

@@ -64,8 +64,8 @@ export function createSessions({ home = homedir(), proc = '/proc', tmux = 'tmux'
     if (path) paths.set(s.id, path);
     return path;
   }
-  // { turns: the lines that say where the turn stands, newest first; asked, tool, model, effort, branch, title }. Read again only when the file has grown
-  const NOTHING = { size: -1, turns: [], asked: '', tool: '', model: '', effort: '', branch: '', title: '' };
+  // { turns: the lines that say where the turn stands, newest first; asked, tool, question (what it asks in its terminal), model, effort, branch, title }. Read again only when the file has grown
+  const NOTHING = { size: -1, turns: [], asked: '', tool: '', model: '', effort: '', branch: '', title: '', question: '' };
   function tail(s) {
     const path = transcript(s); let size; try { ({ size } = statSync(path)); } catch { return NOTHING; }
     const was = tails.get(path); if (was?.size === size) return was;
@@ -75,7 +75,7 @@ export function createSessions({ home = homedir(), proc = '/proc', tmux = 'tmux'
     return is;
   }
   function read(path, most) {
-    const t = { turns: [], asked: '', tool: null, model: '', effort: '', branch: '', title: '' }, answered = new Set();
+    const t = { turns: [], asked: '', tool: null, model: '', effort: '', branch: '', title: '', question: '' }, answered = new Set();
     for (const line of tailLines(path, most)) {
       if (!/"type":"(?:user|assistant|agent-name|custom-title|ai-title)"|"subtype":"turn_duration"/.test(line)) continue;
       let d; try { d = JSON.parse(line); } catch { continue; }
@@ -85,7 +85,7 @@ export function createSessions({ home = homedir(), proc = '/proc', tmux = 'tmux'
       if (over || d.type === 'user' || d.type === 'assistant') t.turns.push({ type: d.type, over, at: Date.parse(d.timestamp) });
       if (over) t.tool ??= '';
       if (d.type === 'user') { for (const b of Array.isArray(d.message?.content) ? d.message.content : []) if (b?.type === 'tool_result') answered.add(b.tool_use_id); t.asked ||= typed(d); }
-      if (d.type === 'assistant') { t.tool ??= (Array.isArray(d.message?.content) ? d.message.content : []).find(b => b?.type === 'tool_use' && !answered.has(b.id))?.name ?? ''; t.model ||= modelName(d.message?.model); t.effort ||= typeof d.effort === 'string' ? d.effort : ''; }
+      if (d.type === 'assistant') { if (t.tool === null) t.question = String((Array.isArray(d.message?.content) ? d.message.content : []).find(b => b?.name === 'AskUserQuestion' && !answered.has(b.id))?.input?.questions?.[0]?.question || '').slice(0, 300); t.tool ??= (Array.isArray(d.message?.content) ? d.message.content : []).find(b => b?.type === 'tool_use' && !answered.has(b.id))?.name ?? ''; t.model ||= modelName(d.message?.model); t.effort ||= typeof d.effort === 'string' ? d.effort : ''; }
       t.branch ||= d.gitBranch && d.gitBranch !== 'HEAD' ? d.gitBranch : '';
     }
     t.tool ??= '';
@@ -112,7 +112,7 @@ export function createSessions({ home = homedir(), proc = '/proc', tmux = 'tmux'
         const s = { id: d.sessionId, pid: d.pid, root, cwd: d.cwd || '' }, t = tail(s);
         s.reg = { status: settled(s, d.status || null), waitingFor: d.waitingFor || '' };
         out.push({ ...s, name: d.name || t.title || basename(s.cwd) || 'session', since: (d.statusUpdatedAt || d.updatedAt || d.startedAt || 0) / 1000, started: d.startedAt || 0,
-          state: { busy: 'working', waiting: 'waiting' }[s.reg.status] || 'idle', repo: basename(s.cwd), branch: t.branch, account: root.slice('.claude-'.length), model: t.model, effort: t.effort, tool: t.tool, doing: t.asked });
+          state: { busy: 'working', waiting: 'waiting' }[s.reg.status] || 'idle', repo: basename(s.cwd), branch: t.branch, account: root.slice('.claude-'.length), model: t.model, effort: t.effort, tool: t.tool, question: t.question, doing: t.asked });
       }
     }
     return { fresh: all.length > 0, sessions: out.sort((a, b) => a.started - b.started) };

@@ -26,6 +26,33 @@ Swipe with the mouse, and click where you would tap. The page keeps its shape an
 **One page at a time.** It is in the browser or on an Echo Show, not on both: `scripts/screen` takes it, `scripts/screen --remove` gives it back to the Show, and so does `scripts/show --address`.
 In two tabs the newer one has it, and the other one says so.
 
+## It calls you
+
+Click "Calls: off" above the page, then "Call me", and allow the notifications that the browser asks about. From then on, also while the tab is behind others:
+
+- **"Needs you"**, two rising pairs of tones: a session waits in its terminal, asks for your yes, or failed. **"Done"**, a soft bell: a session finished.
+- The notification has the name of the session and a few words, such as "website needs you: It wants to run a command." A click on it brings the page to the front with that session open.
+- Not answered? It reminds you once, after five minutes. Settled, in its terminal or anywhere else? The notification goes away. There is one for each session at most.
+- The number in the title of the tab says how many call you.
+- While you use the page, you only get the sound.
+
+"Needs you" is for all sessions, "done" only for what you asked through Talk It Done. You change both there, and the loudness. A tick hides names and words, for a screen that others see. It is all kept in this browser.
+[Quiet hours and Notifications](settings.md) hold too. With Home Assistant, Voice has to be on.
+
+- The page has to be open in a tab. What happened before you opened it calls nobody, and nothing calls twice after a new start or a new load.
+- After a new load the browser gives the page no sound until you click in it once. Until then the notification brings the sound of your system.
+- Without the browser's leave there is no notification. The sounds and the number work all the same.
+- If nothing appears although it is allowed, look at the notifications for your browser in the settings of your system, and at its "do not disturb".
+
+## What did I miss?
+
+The button above the page opens "While you were away": who needs you, what failed, what is done with one sentence each, what still works, and how many are idle. A click on one opens it.
+"Since" is the last time you asked, here or by voice. The words "What did I miss?" or "Catch me up", typed to a session, open it too and go to no session.
+
+<img src="pictures/calls.png" width="640" alt="While you were away, since 2:10 PM. Garden planner needs you: it wants to run a command. Photo album is done: all 412 pictures have a day now. Website still works, and one session is idle.">
+
+It is made on this PC from the last answers and costs no use of Claude. A session that has ended is not in it, and of one without a guard only the state is told.
+
 ## Type to a session
 
 Click Sessions, then one of them. Below the page stands a field for it. Enter sends, Shift and Enter make a new line.
@@ -65,10 +92,11 @@ It goes to the session the way a spoken request does, and that way [is not docum
   The code works once and for 15 minutes, and this PC keeps only its hash.
 - Whoever uses your user account on this PC, or this browser, can see it, and type to your sessions. A new key: `scripts/screen --remove`, then `scripts/screen`.
 - Other web pages in the same browser are refused, also when they come from another program on this PC.
-- Names, answers, what you type and the key go into no log.
+- Names, answers, what you type and the key go into no log. For "What did I miss?" this PC keeps the id of a session, when it finished, whether it failed and whether you had asked for it, and no words.
 
 ## If something is wrong
 
+- *Nothing calls.* Click "Calls" above the page: it says why, such as quiet hours.
 - *It says that it has no key.* Another browser, a private window, a new key, or a code that was used already or is older than 15 minutes: run `scripts/screen` and open what it prints.
 - *The program does not answer.* The page goes on by itself when it is back. `scripts/doctor` says what is wrong.
 - *Only its state is shown, because its guard has not checked in.* The session was open before `scripts/install`, or it runs an older Claude Code. Type something in its terminal once, or restart it.
