@@ -3,7 +3,7 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -179,7 +179,8 @@ async function box({ typing = true, mode, name, broker = null, checked } = {}) {
 }
 test('a file that another program puts there sends nothing: it has to be sealed with the key of the page, new, and once', { timeout: 110_000 }, async () => {
   const b = await box({ mode: 'act' }), tap = { do: 'type', id: SID, n: 'request-1', text: 'Forged giraffe', age: 0 }, body = (more = {}) => ({ at: Date.now(), taps: [{ ...tap, ...more }] }); let n = 0;
-  const lay = async text => { const f = join(b.dir, `tap-${++n}.json`); writeFileSync(`${f}.x`, text); writeFileSync(f, text); await until('it is taken', () => !existsSync(f)); await wait(300); rmSync(`${f}.x`); };
+  // Whole or not at all, as screen.mjs does it, or the service now and then takes an empty file away
+  const lay = async text => { const f = join(b.dir, `tap-${++n}.json`); writeFileSync(`${f}.x`, text); writeFileSync(`${f}.new`, text); renameSync(`${f}.new`, f); await until('it is taken', () => !existsSync(f)); await wait(300); rmSync(`${f}.x`); };
   await lay(JSON.stringify(body())); await lay(seal('j'.repeat(43), CHANNEL, body())); await lay(seal(KEY, 'request', body())); await lay(seal('a'.repeat(64), CHANNEL, body())); await lay(seal(KEY, CHANNEL, body()).replace('Forged', 'forged')); await lay('{'); await lay(seal(KEY, CHANNEL, { ...body(), at: Date.now() - 11_000 }));
   assert.deepEqual(b.s.got, []); assert.match(b.log(), /not sealed by the page/); assert.deepEqual(b.voices(), []);
   const good = seal(KEY, CHANNEL, body({ n: 'request-2' })); await lay(good); await until('a sealed one goes', () => b.s.got.length === 1); await b.s.says('Fine.'); await wait(300); await lay(good); assert.equal(b.s.got.length, 1, 'the same once more'); assert.doesNotMatch(b.log(), /giraffe|k{43}/i);
