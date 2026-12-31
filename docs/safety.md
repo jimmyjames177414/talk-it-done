@@ -34,14 +34,15 @@ for [what you type on the page in the browser](browser.md#type-to-a-session).
 
 ## When you talk on the page
 
-- What you say there goes by all the rules above, and the session is told that it was spoken. **A spoken "yes" counts for nothing there**, whoever says it: a yes is a click. In "Acts without a yes" everything else that is heard while the
+- What you say there goes by all the rules above, and the session is told that it was spoken. **A spoken "yes" counts for nothing there**, whoever says it and in whatever words: a yes is a click. While a question waits for it, nothing spoken on the page goes to that session, only into its field. In "Acts without a yes" everything else that is heard while the
   button is held can run commands.
-- **The microphone is open only while you hold the button**, or the space bar. It goes out when you let go, press Escape, leave the window, or after a minute.
+- **The microphone is open only while you hold the button**, or the space bar. It goes out when you let go, press Escape, leave the window, or after a minute. What it heard is sent only when you let go: after a minute, or when the microphone dies, nothing is sent by itself.
 - **The sound goes from the browser to the speech program on this PC and nowhere else**, and lies in memory only: in no file on the disk and in no log. The words are in no log either. That holds for the programs as `scripts/speech` sets them up now; `scripts/doctor` says when yours are older. One exception, and only you can switch it on: `scripts/heard on` keeps the sound of
   every request on this PC for a day, these too.
 - Both speech programs listen on 127.0.0.1, without a key: any program on this PC can ask them for words or for a voice.
 - The sound has the same door as what you type: the key, this PC's own address, and only the tab that has the page now. It takes one form of sound, a minute at most, one at a time, and 20 in a minute. The browser gives the microphone to this page alone, not to
   the page inside it on which the answers stand.
+- While a video plays on the page, what is heard does not become a request.
 - An answer that is read out can be heard by whoever is in the room. Code, paths, links and likely secrets are taken out before, as for an Echo.
 
 ## What stays on your PC, and what goes out

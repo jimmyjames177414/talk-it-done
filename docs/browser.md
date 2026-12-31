@@ -67,12 +67,19 @@ Then hold the button **Hold to talk** below the page, speak, and let go. The spa
 
 <img src="pictures/talk-page.png" width="640" alt="The home page with Just Rachel and her cows. Below it the button to hold, a line with the words: Website, two things are left, the contact page, and a last look at the menu on a phone. Two boxes: Let me read it first, Read answers aloud.">
 
-- **With a session open** your words go to that session, word for word, as if you had typed them.
-- **On every other page** they work as on an Echo, without a wake word: "What sessions are running?", "Tell menu to list the open bugs", "Switch to website", "Read your last response". All of it: [What you can say](../README.md#what-you-can-say).
+- **With a session open** your words go to that session, word for word, as if you had typed them. That is the one that was open when you began to speak. When another one is open by the time they are written down, nothing is sent: your words
+  stand in its field, and the page says whom Enter would send them to.
+- **On every other page** they work as on an Echo, without a wake word: "What sessions are running?", "Tell menu to list the open bugs", "Switch to website", "Read your last response". All of it: [What you can say](../README.md#what-you-can-say). "Switch to website" also changes whom an Echo speaks to, as if you had said it there. Such a request has 1000 characters at most.
+  A longer one is not sent and stays there for you to make it shorter.
 - **The answer is read out** in short pieces, and the words stand beside the button. Escape or a click stops it. It reads only what you asked for from this page, also what you typed. The box "Read answers aloud" switches it off, and this browser remembers that.
 - **"Let me read it first"** puts your words into the field, to mend and send them yourself.
-- Escape while you hold throws it away. A minute is the longest. When something was not sent, the page says why.
-- **A spoken yes does not count here**, only a click on Yes. When a question comes up while no session is open, its session opens by itself.
+- Escape throws it away, while you hold and also while it is written down. When something was not sent, the page says why.
+- **A minute is the longest.** Then the microphone goes out, and what it heard is not sent by itself: it stands there for you to read and send. When the microphone dies while you speak, as when a headset is pulled out, nothing of it is sent.
+- **A spoken yes does not count here**, only a click on Yes. While a question of a session waits, nothing that you say goes to that session, whatever the words are. They stand in its field, the question stays, and you click Yes or No, or read
+  your words and press Enter. Words that you type and send there are an answer like any other, and take the question away.
+- When a question comes up while no session is open, its session opens by itself. While you mend words on the home page it waits until they are sent or thrown away.
+- **The voice does not say everything in a question.** Code, paths and tables are left out, and then it says that part of the question can only be read on the page. The page shows it whole.
+- **A video stands still** when you press the button, and goes on when you start it again. While one plays nothing that is heard becomes a request, only what steers it, such as "pause the video".
 
 It goes by the same mode as typing, and `scripts/screen --typing off` ends both. Your sound stays on this PC: [docs/safety.md](safety.md#when-you-talk-on-the-page). It understands and speaks English only.
 Another voice: `scripts/speech --voices`.

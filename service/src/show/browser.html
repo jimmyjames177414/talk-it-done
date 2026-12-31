@@ -18,13 +18,13 @@ const T=document.getElementById('type'),K=document.getElementById('talk'),fit=()
   Object.assign(T.style,{left:(innerWidth-w)/2+'px',top:y+455*s+'px',width:w+'px',height:high+'px'});Object.assign(K.style,{left:T.style.left,top:y+455*s+high+'px',width:w+'px',height:low-high+'px'})};
 // Its own way to the PC, with the key and only from the tab that has the page. -> '' when it is on its way, else why not
 const AWAY='Another tab has the page now, or it is just coming back. Nothing was sent.',ask=(path,d,signal)=>fetch(path,{method:'POST',headers:{authorization:`Bearer ${key}`,'content-type':'application/json'},body:JSON.stringify({tab,...d}),signal});
-async function say(d){if(d.do==='type')talk.asked(d.n);const r=await ask('/say',d,AbortSignal.timeout(8000));
+async function say(d){if(d.do==='type')talk.asked(d.n,d.spoken&&d.text);const r=await ask('/say',d,AbortSignal.timeout(8000));
   if(r.status===409)return AWAY;if(!r.ok&&r.status<500)return'This page may not send. Nothing was sent.';if(!r.ok)throw 0;return(await r.json()).no}
-const typing=typingPanel(T,{frame:()=>F.contentWindow,room:()=>fit(),say,board:b=>talk.board(b)});
+const typing=typingPanel(T,{frame:()=>F.contentWindow,room:()=>fit(),say,board:b=>talk.board(b),moved:id=>talk.moved(id)});
 // The sound goes to the PC and its words come back; the words of an answer go there and its sound comes back
 const talk=talkPanel(K,{frame:()=>F.contentWindow,room:()=>fit(),typing,say,mic:openMic,
   async ready(){const r=await ask('/ears',{},AbortSignal.timeout(8000));if(!r.ok)throw 0;return r.json()},
-  async hear(sound){const r=await fetch('/hear',{method:'POST',headers:{authorization:`Bearer ${key}`,'content-type':'audio/wav','x-tab':tab},body:sound,signal:AbortSignal.timeout(100000)});if(r.status===409)return{no:AWAY};if(!r.ok)throw 0;return r.json()},
+  async hear(sound,signal){const r=await fetch('/hear',{method:'POST',headers:{authorization:`Bearer ${key}`,'content-type':'audio/wav','x-tab':tab},body:sound,signal:AbortSignal.any([AbortSignal.timeout(100000),signal])});if(r.status===409)return{no:AWAY};if(!r.ok)throw 0;return r.json()},
   async voice(text,signal){const r=await ask('/voice',{text},signal);if(r.status===409)return{no:'Another tab has the page now, so it is not read out here.'};if(!r.ok)throw 0;return r.headers.get('content-type')==='audio/wav'?{sound:await r.arrayBuffer()}:r.json()}});
 addEventListener('resize',fit);fit();
 // The page allows only scripts that carry its number of today, so what the PC wants done goes in as one of these

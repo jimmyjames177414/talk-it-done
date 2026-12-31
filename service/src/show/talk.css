@@ -9,7 +9,7 @@
 #talk .st{overflow-y:auto;overflow-wrap:anywhere;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}#talk .st.bad{color:var(--bad)}
 #talk .row{display:flex;gap:10px}#talk .row input{flex:1;min-width:0;height:50px;padding:0 14px;font:inherit;color:var(--fg);background:none;border:2px solid var(--edge);border-radius:14px}#talk .go{background:var(--warn);border-color:var(--warn);color:var(--ink)}
 #talk .opts{grid-column:2;display:flex;gap:22px;font-size:15px;line-height:20px;color:var(--soft);white-space:nowrap;overflow:hidden}#talk label{display:flex;align-items:center;gap:7px;cursor:pointer}#talk label input{width:16px;height:16px;margin:0;accent-color:var(--warn)}
-#talk.edit .opts{display:none}#talk.edit .st{grid-area:2/2;font-size:15px;line-height:20px}#talk.edit .row{grid-area:1/2}
+#talk.edit .opts{display:none}#talk.edit{grid-template-rows:42px 36px;gap:2px 16px}#talk.edit .row input{height:42px}#talk.edit .st{grid-area:2/2;font-size:14px;line-height:18px}#talk.edit .row{grid-area:1/2}
 #talk.line button,#talk.line .row input{border-radius:16px 13px 18px 12px/13px 17px 12px 18px;border-width:3px}
 #talk :focus-visible{outline:3px solid var(--warn);outline-offset:2px}
 @media(max-width:560px){#talk{grid-template-columns:124px minmax(0,1fr);padding:10px 12px 6px}#talk .hold{font-size:18px;padding:0 6px}#talk .st{font-size:16px;line-height:21px}#talk .opts{gap:12px;font-size:12px}}
