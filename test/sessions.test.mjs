@@ -3,7 +3,7 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, stat } from 'node:fs';
 import { createConnection, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -52,6 +52,7 @@ test('held, refused, denied, expired, and a receipt for another message', async 
 });
 test('no receipt is not taken for a no, and held stays held', { timeout: 20_000 }, async () => {
   const w = world(), a = await listens(w, 1, () => {}), b = await listens(w, 2, (_, answer) => answer('held')); assert.deepEqual(await Promise.all([w.live.send(a.s, 'x'), w.live.send(b.s, 'x')]), ['timeout', 'held']); assert.equal(a.got.length, 1, 'it is sent once');
+  const c = await listens(w, 4), late = new Promise(r => stat('/', () => { r(w.live.send(c.s, 'After a long sleep')); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 6300); })); assert.equal(await late, 'delivered', 'the PC stood still before the message was out'); assert.equal(c.got.length, 1);
 });
 test('nothing is sent where there is no session, no socket, no key, nobody who listens, or a folder that others can write to', async () => {
   const w = world(), a = await listens(w, 1), s = n => ({ id: uuid(n), pid: 100 + n, root: '.claude' });

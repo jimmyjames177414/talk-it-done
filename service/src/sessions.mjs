@@ -143,7 +143,7 @@ export function createSessions({ home = homedir(), proc = '/proc', tmux = 'tmux'
     try { const st = statSync(dir); if (!st.isDirectory() || st.uid !== process.getuid() || st.mode & 0o077) return Promise.resolve('unsafe-socket-dir'); } catch { return Promise.resolve('no-socket'); }
     const id = randomUUID(), back = join(dir, `talk-${randomBytes(8).toString('hex')}.sock`);        // the receipt comes to a socket of ours beside the session's own
     return new Promise(resolve => {
-      const open = new Set(); let held = false, over = false;
+      const open = new Set(); let held = false, over = false, wrote = false, timer;
       const end = word => { if (over) return; over = true; clearTimeout(timer); for (const c of open) c.destroy(); server.close(); try { unlinkSync(back); } catch {} resolve(word); };
       const line = l => {
         let r; try { r = JSON.parse(l); } catch { return; }
@@ -155,7 +155,9 @@ export function createSessions({ home = homedir(), proc = '/proc', tmux = 'tmux'
         c.on('data', more => { buf += more; for (let i; (i = buf.indexOf('\n')) >= 0; buf = buf.slice(i + 1)) line(buf.slice(0, i)); if (buf.length > 65536) c.destroy(); });
         c.on('end', () => { if (buf.trim()) line(buf); }); c.on('error', () => {});
       };
-      const server = createServer(listen), timer = setTimeout(() => end(held ? 'held' : 'timeout'), RECEIPT_MS);
+      const server = createServer(listen);
+      // The time for the receipt runs once the message is out. A PC that stands still for a moment, or sleeps, must not end it before it was sent at all
+      const late = again => { timer = setTimeout(() => wrote || again ? end(held ? 'held' : wrote ? 'timeout' : 'unreachable') : late(true), RECEIPT_MS); }; late(false);
       server.on('error', () => end('no-reply-socket'));
       server.listen(back, () => {
         try { chmodSync(back, 0o600); } catch { return end('no-reply-socket'); }
@@ -165,6 +167,7 @@ export function createSessions({ home = homedir(), proc = '/proc', tmux = 'tmux'
         c.on('connect', () => {
           c.write(`${JSON.stringify({ type: 'auth', token })}\n`);
           c.write(`${JSON.stringify({ msgV: 1, msg_id: id, type: 'user', message: { role: 'user', content: text }, priority: 'next', from: `uds:${back}`, session_id: s.id })}\n`);
+          wrote = true; clearTimeout(timer); late(true);
         });
       });
     });
