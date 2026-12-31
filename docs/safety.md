@@ -16,6 +16,24 @@ for [what you type on the page in the browser](browser.md#type-to-a-session).
   ([onFailure](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails)). `scripts/install` and `scripts/doctor` check it, and a session that still runs an older one
   gets no requests.
 
+## Questions with choices
+
+A session can stop with a question and a few choices. It stands in its terminal, and it can be answered from elsewhere too: the first answer counts.
+
+| Where | When it counts |
+|---|---|
+| A click on the page in the browser | In every mode, while typing is on: whoever has the key of the page sits at this PC |
+| By voice, or a tap on an Echo Show | Only in "Acts without a yes", because anybody in the room can speak or tap |
+
+- **Not by voice, and not on a Show:** a question that speaks of deleting, publishing, sending, paying or giving rights, in its words, its choices or what stands below them. It says that this one is answered on the page or at the PC.
+  The same for one that cannot be heard whole, such as one with file names or code. That goes by a list of words, mostly English. It refuses many a harmless question, and one that hides what it is about can get through.
+- **An answer is no yes.** Also after "Yes, delete it" the guard holds back the usual commands that delete, publish or write to a person, and the session has to ask for that yes. That is so for a request that came through Talk It Done.
+  When you typed the request in the terminal, there is no guard: the answer counts there as if you had given it in the terminal, and Claude Code's own rules hold.
+- **For Claude it is your own word.** It cannot see that an answer came by voice or from the page.
+- Only whole answers go out: to this very question, sealed, and once. If anything goes wrong, the question stays in the terminal.
+- When a session asks whether it may do something, or shows a plan, that is never answered from here.
+- While it is open, the question lies in a file in `~/.local/state/talk-it-done` that only you can read. No log has it, nor the answer.
+
 ## What you type on the page in the browser
 
 - It goes the way of a spoken request: through the same guard, in the same modes, with the same commands that wait for a yes, and the same holes. The guard holds from the first tool call until you type in the

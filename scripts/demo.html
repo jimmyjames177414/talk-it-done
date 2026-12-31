@@ -4,7 +4,9 @@ h1{font-size:26px;margin:0}p{margin:0;max-width:960px;text-align:center;color:#b
 iframe{display:block;width:960px;height:455px;border:0;border-radius:6px;background:#000}#ways{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;max-width:960px}
 button{font:inherit;color:inherit;background:#31343f;border:1px solid #4a4e5d;border-radius:10px;padding:9px 16px;cursor:pointer}button:hover{background:#3d414f}button:focus-visible{outline:3px solid #ffd37a}button[aria-pressed=true]{background:#ffd37a;color:#17130a}#says{min-height:26px}
 @media(max-height:760px){body{gap:12px;padding-top:12px}h1{display:none}}body.bare{padding:0;gap:0;background:#000}body.bare>:not(#show){display:none}body.bare #show{padding:0;border-radius:0}
+#type{position:relative}
 {{typing.css}}
+{{ask.css}}
 </style></head><body>
 <h1>Talk It Done</h1><p>What stands on the Echo Show. Sessions, numbers and answers are made up, and nothing is sent anywhere. Swipe with the mouse, or tap.</p>
 <div id="ways"></div><p id="says" aria-live="polite"></p><div id="show"><iframe id="page" title="The page on the Echo Show"></iframe><div id="type" hidden></div></div>
@@ -23,12 +25,17 @@ const MORE=[['Invoice letters','working','writing a file',3],['Bird list','worki
  ['Old letters','working','reading a file',17],['Weather page','background','',33],['Book club','working','writing a file',8],['Bread times','working','running a command',12],['Quiz night','working','thinking',2]].map(([name,state,doing,min],k)=>[k+20,name,state,doing,min,'Go on with it','I am on it.',name.toLowerCase().replaceAll(' ','-'),'main']);
 const now=()=>[...S,...many?MORE:[]].map(s=>nobody&&s[2]==='waiting'?[s[0],s[1],'idle','',...s.slice(4)]:s);
 const can=(id,st)=>['choose','read',...(['idle','background'].includes(st)?['go','where','need']:[]),...(st==='working'?['stop']:[]),'tell'].filter(a=>a!=='choose'||id!==chosen);
+{{ask.js}}
 {{typing.js}}
 // The field below the page, only after its button: a Show has none. What is typed gets a made-up answer.
+// A question with choices: below the page as in a browser (web), or over the whole page as on a Show. Any answer is taken, and the made-up session goes on
+let quest=null;const DATABASE={head:'Database',text:'Which database should the website use?',multi:false,options:[{label:'SQLite',about:'One small file. Nothing to install, and enough for one reader at a time.'},{label:'Postgres',about:'A server of its own. More work now, and room for many readers.'},{label:'None yet',about:'Keep the list in a text file until there is more of it.'}]};
+const asksNow=web=>{const s=S[0];Object.assign(s,{2:'waiting',3:'has a question',4:0});quest={n:'demo'+Date.now(),state:'open',web,no:'',good:false,now:!web,list:[DATABASE]};board()};
+const answered=words=>{if(!quest||quest.state!=='open')return;const q=quest;q.state='sent';q.now=false;board();setTimeout(()=>{if(quest!==q)return;Object.assign(S[0],{2:'working',3:'thinking',4:0});quest={...q,state:'over',good:true,no:words+'. It goes on.',list:[]};board();setTimeout(()=>{if(quest&&quest.n===q.n){quest=null;board()}},15000)},900)};
 let types=null,field=false;      // field: from then on the page is as one has it without Home Assistant, without the buttons
-const typing=typingPanel(document.getElementById('type'),{frame:page,room(){},async say(d){if(d.do!=='type')return'';const t=types={id:d.id,n:d.n,state:'heard',text:''},say=(state,ms)=>setTimeout(()=>{if(types!==t)return;t.state=state;if(state==='done'){const s=S.find(s=>ID(s[0])===d.id);if(s){s[2]='idle';s[3]='';s[4]=0;s[6]='This is the try-out, so nobody read that. In your own page the answer of the session stands here.'}}else{const s=S.find(s=>ID(s[0])===d.id);if(s){s[2]='working';s[3]='thinking';s[4]=0;s[5]=d.text}}board()},ms);say('work',600);say('done',5000);return''}});
+const typing=typingPanel(document.getElementById('type'),{frame:page,room(){document.getElementById('type').style.height=typing.high+'px'},async say(d){if(d.do==='answer'){const c=d.choices[0];answered(c.own||c.picks.map(k=>DATABASE.options[k].label).join(', '));return''}if(d.do!=='type')return'';const t=types={id:d.id,n:d.n,state:'heard',text:''},say=(state,ms)=>setTimeout(()=>{if(types!==t)return;t.state=state;if(state==='done'){const s=S.find(s=>ID(s[0])===d.id);if(s){s[2]='idle';s[3]='';s[4]=0;s[6]='This is the try-out, so nobody read that. In your own page the answer of the session stands here.'}}else{const s=S.find(s=>ID(s[0])===d.id);if(s){s[2]='working';s[3]='thinking';s[4]=0;s[5]=d.text}}board()},ms);say('work',600);say('done',5000);return''}});
 const board=()=>{const b=boardNow();if(field){b.typing={on:true,own:true,mode:'conversation'};for(const s of b.sessions){s.can=[];s.chosen=false}page().document.body.classList.add('look')}page().sessions(b);typing.board(b)};
-const boardNow=()=>({voice:true,note,sessions:now().map(([i,name,state,doing,min,asked,said,repo,branch])=>({id:ID(i),name,state,doing,since:Date.now()-min*MIN,asked,said,model:'Opus 5.6',effort:'medium',used:null,repo,branch,account:'',chosen:i===chosen,yours:false,held:'',tell:i===3,ask:null,can:can(i,state),no:state==='waiting'?'It waits for you in its terminal. Until you answer there it takes nothing.':'',typed:types&&types.id===ID(i)?types:null})),
+const boardNow=()=>({voice:true,note,sessions:now().map(([i,name,state,doing,min,asked,said,repo,branch])=>({id:ID(i),name,state,doing,since:Date.now()-min*MIN,asked,said,model:'Opus 5.6',effort:'medium',used:null,repo,branch,account:'',chosen:i===chosen,yours:false,held:'',tell:i===3,ask:null,can:can(i,state),no:state==='waiting'?'It waits for you in its terminal. Until you answer there it takes nothing.':'',typed:types&&types.id===ID(i)?types:null,...(i===1&&quest?{quest}:{})})),
  closed:[{id:ID(7),name:'Birthday card',at:Date.now()-26*60*MIN,repo:'cards'},{id:ID(8),name:'Tax folder',at:Date.now()-50*60*MIN,repo:'papers'}]});
 const T=(a,k,task,minutes,state='works')=>({id:`a${a}${k}`,task,minutes,state});
 const agents=()=>page().agents({agents:4,sessions:4,about:false,says:'Four agents for two sessions: tests, a page and more.',list:[{id:'s1',state:'works',agents:[T(1,1,'Test the menu',6),T(1,2,'Review the page',4),T(1,3,'Find old links',2,'waits')]},{id:'s2',state:'needs',agents:[]},{id:'s3',state:'rests',agents:[]},{id:'s4',state:'works',agents:[T(4,1,'Check the links',12)]}]});
@@ -46,17 +53,20 @@ const WAYS={
  late:['Heard too late',async m=>{page().home();const t=turn('Water the tomatoes tomorrow','tomatoes');tell(t,'late');page().mood('listening',false);await wait(600);page().mood('resting',false);says('It was not sent. "Send it" on the bubble sends it after all.')}],
  sessions:['Sessions',async()=>page().openPage('sessions')],
  type:['Type to a session',async()=>{field=true;board();page().oneOpen(ID(3));says('Below the page, only in a browser. In this try-out nothing is sent anywhere.')}],
+ question:['A session asks',async()=>{field=true;asksNow(true);page().oneOpen(ID(1));says('Click a choice, or answer in your own words. In your own page the question stands in the terminal too, and the first answer counts.')}],
+ choices:['The same on a Show',async()=>{field=false;page().document.body.classList.remove('look');page().home();asksNow(false);says('Only in "Acts without a yes", for a minute after it was read out. By voice: "Computer, the second one".')}],
  agents:['Agents',async()=>{agents();page().openPage('agents');says('Four agents for two sessions. The lines split and come together as they come and go.')}],
  stories:['Little stories',async m=>{if(who!=='line'){load('line');await wait(1800);if(m+1!==run)return}page().home();await wait(400);const of=page().playAll.of,all=of.list;of.list=()=>all().filter(s=>s.story);const n=page().playAll.start();of.list=all;says(n?`Line Rachel plays her ${n} little stories, one after another. A tap ends it.`:'This browser asks for less motion, so she stands still.')}],
  numbers:['With and without numbers',async()=>{bare=!bare;page().home();page().numbers(today());says(bare?'No my-day.json: the page closes the gaps.':'With the numbers of examples/my-day.json.')}],
  herd:['A full pasture',async()=>{many=!many;page().home();page().numbers(today());board();says(many?`${now().filter(s=>s[2]!=='idle').length} sessions at work or waiting. With Just Rachel each is a cow, from eight on they climb, and the ones with a bell wait for you.`:'')}],
  films:['Without her films',async()=>{if(who!=='rachel'){load('rachel');await wait(1800)}plain=!plain;page().home();cows();says(plain?'Just Rachel before you download anything: her yard, and no cows.':'Her home is a film. These three come with the try-out, the rest is one download.')}],
  nobody:['Nobody waits',async()=>{nobody=!nobody;page().home();page().numbers(today());board()}]};
-async function go(k){const m=++run;if(open){page().confirm(null);tell(open.t,'no');open=null}says('');try{await WAYS[k][1](m)}catch(e){console.error(e)}}
+async function go(k){const m=++run;if(quest){quest=null;S[0][2]='working';S[0][3]='running a command';board()}if(open){page().confirm(null);tell(open.t,'no');open=null}says('');try{await WAYS[k][1](m)}catch(e){console.error(e)}}
 let seen='';function taps(){let p;try{p=JSON.parse(page().poll())}catch{return}if(p.page!==seen){seen=p.page;if(seen==='agents')agents()}for(const t of p.taps){
  if(t.do==='assistant'){setTimeout(()=>load(t.n),700);continue}
  if(t.do==='cow'){pick=t.n;cows();continue}
  if(t.do==='pause')continue;
+ if(t.do==='pick'){answered(DATABASE.options[t.n.split('.')[1]].label);continue}
  if((t.do==='yes'||t.do==='no')&&open){const o=open;open=null;run++;page().confirm(null);page().mood('resting',false);if(t.do==='no'){tell(o.t,'no');says('Nothing was deleted.')}else{tell(o.t,'work');says('');const m=run;setTimeout(()=>m===run&&speak(o.t,'Done. The 14 drafts are gone, and nothing else.',m),1800)}continue}
  if(t.do==='resend'){const o=list.find(x=>x.n===t.n);if(o){tell(o,'work');const m=++run;setTimeout(()=>m===run&&speak(o,'I put it on the list for tomorrow.',m),1800)}continue}
  if(t.do==='hush'){run++;page().mood('resting',false);for(const x of list)if(x.state==='speaking')x.state='done';page().turns(list);continue}

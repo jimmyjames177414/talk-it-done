@@ -5,7 +5,7 @@ import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { parseArgs } from 'node:util';
-import { BACKUP, CONFIG_DIR, HA_UNITS, HEADSET, HEADSET_UNIT, SCREEN_UNIT, SHOW, SPEECH_UNITS, STATE, UNIT, UNIT_FILE, backups, browserOf, dropBrowser, editSettings, hasHook, logins, others, settingsOf, systemctl, tilde, unitFile, withoutHook } from './lib.mjs';
+import { BACKUP, CONFIG_DIR, HA_UNITS, HEADSET, HEADSET_UNIT, SCREEN_UNIT, SHOW, SPEECH_UNITS, STATE, UNIT, UNIT_FILE, backups, browserOf, dropBrowser, editSettings, hasHook, logins, mentions, others, settingsOf, systemctl, tilde, unitFile, withoutHook } from './lib.mjs';
 
 let steps = 0;
 const done = text => { steps++; console.log(`Done: ${text}`); };
@@ -36,7 +36,7 @@ function main() {
 
   for (const l of logins()) {
     const file = settingsOf(l);
-    if (!readFileSync(file, 'utf8').includes('voice-hook.mjs')) continue;
+    if (!mentions(readFileSync(file, 'utf8'))) continue;
     try {
       const changed = editSettings(l, text => {
         const clean = withoutHook(text);
@@ -44,7 +44,7 @@ function main() {
         return backups(l).find(b => !hasHook(b) && others(b) === others(clean)) ?? (others(clean) === '{}' ? null : clean);
       });
       if (changed) done(`took the hook out of ${tilde(file)}, after a backup`);
-    } catch (err) { problem(`${err.message}. Take the voice-hook.mjs entries out by hand`); }
+    } catch (err) { problem(`${err.message}. Take the voice-hook.mjs and question-hook.mjs entries out by hand`); }
   }
 
   const left = existsSync(STATE) ? readdirSync(STATE).filter(n => join(STATE, n) !== BACKUP) : [];

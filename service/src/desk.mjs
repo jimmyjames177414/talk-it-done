@@ -1,6 +1,7 @@
 // The rules: who may be spoken to, what is sent where, and what is said back. Nothing here touches the network or Claude
 // directly (main.mjs and claude.mjs do), so the tests can run all of it.
 import { randomBytes } from 'node:crypto';
+import { createAnswers } from './answering.mjs';
 import { leadingName, match, spokenList, spokenNames } from './names.mjs';
 import { parse, steers, takenBack } from './intents.mjs';
 import { answer, keyword, needs, parts, toSpeech } from './speech.mjs';
@@ -48,8 +49,9 @@ const ready = status => status === 'idle' || status === 'shell';
 
 // turns(list) gets the user's last requests with what became of each, whenever that changes.
 // typing() -> { on, mode, own } while there is a page in the browser that may be typed on (typing.mjs), else null. own: there is no Home Assistant, so its mode holds
+// store: the questions with choices that stand open in a terminal (questions.mjs), if they can be answered from here
 // scene(name) plays one of Rachel's scenes and tells how many ms it takes: an answer waits for the scene before it
-export function createDesk({ claude, config = {}, publish, show = () => {}, mood = () => {}, scene = () => 0, board = () => {}, turns: showTurns = () => {}, video = { state: () => 'gone', start: () => false, steer() {}, open: () => false }, media = { ready() {}, rest() {}, pause: async () => null }, typing = () => null, save = () => {}, saved = {}, now = Date.now, log = () => {}, wait = ms => new Promise(r => setTimeout(r, ms)) }) {
+export function createDesk({ claude, config = {}, publish, show = () => {}, mood = () => {}, scene = () => 0, board = () => {}, turns: showTurns = () => {}, video = { state: () => 'gone', start: () => false, steer() {}, open: () => false }, media = { ready() {}, rest() {}, pause: async () => null }, typing = () => null, store = null, save = () => {}, saved = {}, now = Date.now, log = () => {}, wait = ms => new Promise(r => setTimeout(r, ms)) }) {
   const wake = config.wakeWords || ['computer', 'alexa', 'echo', 'amazon', 'ziggy'];
   let control = null, connected = false, offset = 0, lastControl = saved.lastControl || 0, selected = saved.selected || null, used = saved.used || 0, place = saved.place || null;
   let started = now();
@@ -100,10 +102,19 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
   const speaks = kind => enabled() && !quiet() && (SPEAKS[control.notify] || []).includes(kind);
   const say = (speech, more = {}) => ({ speech, listen: false, pending: false, ...more });
 
+  // What a session asks with choices, and who may answer it (answering.mjs)
+  const quiz = store && createAnswers({ store, claude, wake, say, wait, now, log, enabled, acts: () => control?.mode === 'act' && !typing()?.own, typed: () => !!typing()?.on && enabled(),
+    chose: (s, key) => { choose(s.id); if (!follows.has(s.id)) { follows.set(s.id, { key }); claude.follow(s.id); keep(); } } });
+  function onAnswer(t) {
+    queue = queue.then(async () => { looked = now(); const text = await quiz?.tap(t, live().sessions); if (text && t.do === 'pick') { flash = { n: now(), text }; note(null, text); } })
+      .catch(err => log(`answer failed: ${err.message}`)).then(() => { state(); drawBoard(); });
+    return queue;
+  }
+
   // Spoken in pieces: Home Assistant says when it begins one, and then its words go on the screen. ask: what waits for the user's yes. It
   // comes last, and can be answered from the moment it is spoken. aloud: the user asked to hear it, so no setting for announcements counts
   // turn: the request it answers. -> whether it goes to an Echo
-  function announce(kind, { request = null, origin = null, speech, ask, aloud = false, you = null, turn = null, n = turn?.n }) {
+  function announce(kind, { request = null, origin = null, speech, ask, aloud = false, you = null, turn = null, n = turn?.n, quest }) {
     if (onPage(origin)) { if (ask) asks(origin.key, { ...ask, turn }); return !!ask; }      // the page has it on its board. Its question can be answered at once, and there only
     const speak = aloud ? enabled() : speaks(kind);
     if (!speak && !request) return false;                                   // nobody is waiting for it and it may not be spoken
@@ -113,7 +124,8 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
     speech = pieces.join(' ');
     for (const [id, r] of readings) if (now() - r.made > HOLD_MS) readings.delete(id);
     if (speak && checks.has(origin?.key)) checks.get(origin.key).again = true;      // the user hears something else now
-    if (speak) readings.set(reading, { pieces, at: -1, ask, key: origin?.key, made: now(), you, turn, n });
+    if (speak) readings.set(reading, { pieces, at: -1, ask, key: origin?.key, made: now(), you, turn, n, quest });
+    if (quest && String(origin?.key).startsWith('app:')) quiz.hears(quest, origin.key);
     if (ask && String(origin?.key).startsWith('app:')) asks(origin.key, ask);      // a phone has all of it at once
     publish('announce', { kind, request, origin, speech, speak, ...(speak ? { reading, pieces } : {}), ...(ask && { asks: true }) });
     note(null, cut(speech, 300));
@@ -123,6 +135,7 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
     const r = readings.get(reading), repeats = r?.waits && piece === r.at;      // the headset went in the middle of it
     if (!r || !enabled() || !Number.isInteger(piece) || piece <= r.at && !repeats || piece >= r.pieces.length) return;
     const first = Math.min(r.at + 1, piece), words = r.pieces.slice(first, piece + 1).join(' ');      // more than one: an Echo that takes only the whole
+    if (r.quest) quiz.hears(r.quest, key);
     r.at = piece; r.waits = false; if (r.turn) r.turn.waits = false;
     if (r.turn && r.turn.state !== 'no') { set(r.turn, 'speaking'); r.turn.ear = key; }
     if (r.ask && piece === r.pieces.length - 1) show(null, typing() ? whole(r.ask) : r.ask.shown, asks(r.key, r.ask)); else show(r.you, words, undefined, seconds > 0 ? seconds : undefined, r.n);
@@ -400,6 +413,7 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
         return agree(key, s, ctx);
       }
     }
+    const chosen4 = quiz && await quiz.said(text, c, { key, check: check?.until > now(), sessions, all, current: current(sessions) }); if (chosen4) return chosen4;
     const byName = (name, then) => {
       const m = match(name, all);
       return m.id ? act(then, m.id) : m.options ? askWhich(ctx, m.options, then, 'Which one?', all) : null;
@@ -631,7 +645,7 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
         doing: st === 'busy' ? DOING[s.tool] || '' : st === 'waiting' ? s.reg.waitingFor === 'permission prompt' ? 'wants permission' : 'has a question' : '', since: Math.round(s.since * 1000) || null,
         asked: cut(clean(s.doing || ''), 300), said: looks && told.get(s.id)?.text || '', model: String(s.model || ''), effort: String(s.effort || ''), used: s.ctxMax ? Math.round(s.ctx / s.ctxMax * 100) : null,
         repo: String(s.repo || ''), branch: String(s.branch || ''), account: String(s.account || ''), chosen: s.id === on, yours: asked.has(s.id), held: cut(clean((held.get(s.id) || []).map(h => h.text.replace(/[^.!?]$/, '$&.')).join(' ')), 200),
-        tell: !!control?.everySession || tells(s.id), ask: c ? { n: c.n, text: ty ? whole(c) : c.ask, ...(ty && checks.get(PAGE + s.id) === c ? { page: true } : {}) } : null, can: can(s), ...(ty ? { no: untaken(s), typed: news(typed.get(s.id)) } : {}) };
+        tell: !!control?.everySession || tells(s.id), ask: c ? { n: c.n, text: ty ? whole(c) : c.ask, ...(ty && checks.get(PAGE + s.id) === c ? { page: true } : {}) } : null, can: can(s), ...quiz?.row(s), ...(ty ? { no: untaken(s), typed: news(typed.get(s.id)) } : {}) };
     }), closed: ended && looks && now() - endedAt < LOOKS_MS ? ended.past.filter(p => !all.has(p.id)).map(p => ({ id: p.id, name: onBoard(ended.names.get(p.id)), at: Math.round(p.at) || null, repo: p.repo })) : null };
     const text = JSON.stringify(body);
     if (text === lastBoard && now() - boardAt < 30_000) return;
@@ -663,6 +677,8 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
     if (!sure) { set(turn, 'heard'); ctx = { ...ctx, turn }; }
     const name = names(live().sessions).get(s.id) || 'that session', status = claude.status(s);
     if (!claude.guarded(s)) return not(`I can only give you the status of ${name}, because its voice guard is not running. Nothing was sent.`, { code: 'unguarded' });
+    const took = status === 'waiting' && quiz && !sure && !onPage(ctx.origin) && !ctx.tap && await quiz.to(s, text, name, ctx.origin.key);
+    if (took) { set(turn, 'done', took.speech); return took; }
     if (status === 'waiting') return not(`${cap(name)} is waiting for you at the PC, and ${onPage(ctx.origin) ? 'that can only be answered there' : "I can't answer that by voice"}. Nothing was sent.`, { code: 'waiting' });
     if (asked.has(s.id) || !ready(status) || held.has(s.id)) {
       if (sure) return say(`${cap(name)} is busy with something else, so your yes was not sent.`);      // kept for later it could be the answer to another question
@@ -781,7 +797,7 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
 
   const fail = (t, speech) => { const which = about(t); set(t, 'failed', speech); return which + speech; };
   async function tick() {
-    own(); if (now() < started) started = 0;      // the clock of the PC was set back: nothing that comes now is from before
+    own(); quiz?.look(); if (now() < started) started = 0;      // the clock of the PC was set back: nothing that comes now is from before
     // With Home Assistant out of reach the hook's events stay on disk, so an answer that is ready is not lost
     if (heard()) for (const e of claude.events()) onEvent(e).catch(err => log(`event failed: ${err.message}`));
     const { fresh, sessions } = live();
@@ -790,9 +806,10 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
       for (const s of sessions) {
         const st = s.reg?.status, a = asked.get(s.id);
         if (st === 'waiting' && before.has(s.id) && before.get(s.id) !== 'waiting' && (follows.has(s.id) || control?.everySession)) {
-          const want = s.reg.waitingFor === 'permission prompt' ? ` It wants to ${WANTS[wants.get(s.id)] || 'do something that needs your approval'}.` : ' It has a question.';
+          if (quiz?.comes(s)) continue;
+          const quest = quiz?.words(s, all.get(s.id)), want = s.reg.waitingFor === 'permission prompt' ? ` It wants to ${WANTS[wants.get(s.id)] || 'do something that needs your approval'}.` : ' It has a question.';
           wants.delete(s.id); scene('knock');
-          announce('waiting', { request: a?.request || null, origin: a?.origin || listener(s.id) || null, speech: `${cap(all.get(s.id))} is waiting for you at the PC.${want}` });
+          announce('waiting', { request: a?.request || null, origin: a?.origin || listener(s.id) || null, ...(quest ? { speech: quest, quest: quiz.open(s.id).n } : { speech: `${cap(all.get(s.id))} is waiting for you at the PC.${want}` }) });
           if (a) { a.request = null; keep(); }                        // whoever was waiting for the answer has been told
         }
         if (known && !before.has(s.id)) scene('hello');
@@ -845,5 +862,5 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
     if (!force && text === lastState) return;
     lastState = text; publish('state', body);
   }
-  return { onControl, onConnection, onType, onRequest, onEar, onTap, onEvent, tick, state, health: () => { const ty = typing(); return { homeAssistant: heard() && !ty?.own, voice: enabled() && !ty?.own, quiet: quiet(), mode: control?.mode || null, typing: !!ty?.on && enabled() }; } };
+  return { onControl, onConnection, onType, onAnswer, onRequest, onEar, onTap, onEvent, tick, state, health: () => { const ty = typing(); return { homeAssistant: heard() && !ty?.own, voice: enabled() && !ty?.own, quiet: quiet(), mode: control?.mode || null, typing: !!ty?.on && enabled() }; } };
 }

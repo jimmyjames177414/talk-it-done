@@ -7,6 +7,7 @@ Everything Talk It Done reads that is not part of it.
 | Your Claude Code sessions | **yes** | `~/.claude/sessions/*.json` and the transcripts in `~/.claude/projects` | Claude Code itself | Nothing works |
 | The way into a session | **for voice and typing** | the socket each session names in that file | Claude Code itself | You see and hear what a session does, and no request reaches it |
 | The guard hook | **for voice and typing** | seven entries in `~/.claude/settings.json` | `scripts/install` | Status only: nothing is ever sent to a session without it |
+| The hook for questions | no | one entry in `~/.claude/settings.json` | `scripts/install` | A question with choices can be answered at the PC only |
 | Secret, broker login, settings | **yes** | `~/.config/talk-it-done/config.json` | `scripts/install`, then `scripts/settings` | The service does not start |
 | Home Assistant with a Mosquitto broker | **for voice** | its address, `mqtt.url` in `config.json` | `scripts/home-assistant`, or your own | No voice at all: your sessions stand in a browser (`scripts/screen`), and there you type to them |
 | Speech to text, text to speech | no | two programs on this PC | `scripts/speech` | An Echo without Alexa neither hears nor speaks |

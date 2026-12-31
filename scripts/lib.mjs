@@ -130,16 +130,20 @@ export function toClipboard(value) {
 }
 
 // ---- settings.json: edited as text, so every byte that is not ours stays as it was ----
-export const EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'SubagentStart', 'Stop', 'StopFailure', 'SessionEnd'];
+const GUARD = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'SubagentStart', 'Stop', 'StopFailure', 'SessionEnd'];
+export const EVENTS = [...GUARD, 'PermissionRequest'];
 // The guard runs before every tool call of every session, so a shell looks first whether this call's session has a voice
 // record: that costs a millisecond or two, where starting node costs 50, and a broken node then stops no other session.
 // For one that has a record, a guard that crashes, hangs or lost its node blocks the call (onFailure); without that, Claude
 // Code would let it through. A state folder that cannot be read blocks too.
 const guard = (hook, node) => `s="\${TALK_IT_DONE_STATE:-$HOME/.local/state/talk-it-done}"; [ -d "$s" ] || exit 0; [ -x "$s" ] || exit 2; [ -d "$s/voice" ] || exit 0; [ -r "$s/voice" ] && [ -x "$s/voice" ] || exit 2; i=; for f in "$s/voice/"*.json; do [ -e "$f" ] || continue; [ -n "$i" ] || i=$(cat); n="\${f##*/}"; case "$i" in *"\${n%.json}"*) printf '%s' "$i" | "${node}" "${hook}" PreToolUse; exit $?;; esac; done; exit 0`;
-export const entry = (event, hook = HOOK, node = process.execPath) => ({ hooks: [event === 'PreToolUse'
+// The one beside an open question (question-hook.mjs). It never decides anything by failing, so no onFailure here: with "block" a broken one would close the question. The shell sees first
+// whether anybody could answer, and exec leaves one process for the word that ends it. timeout: a day. After it the question stays, in the terminal only
+const beside = (hook, node) => `[ -e "\${TALK_IT_DONE_STATE:-$HOME/.local/state/talk-it-done}/questions/on" ] && [ -f "${hook}" ] && [ -x "${node}" ] || exit 0; exec "${node}" "${hook}" 2>/dev/null`;
+export const entry = (event, hook = HOOK, node = process.execPath) => event === 'PermissionRequest' ? { matcher: 'AskUserQuestion', hooks: [{ type: 'command', command: beside(hook.replace(/voice-hook\.mjs$/, 'question-hook.mjs'), node), timeout: 86_400 }] } : ({ hooks: [event === 'PreToolUse'
   ? { type: 'command', command: guard(hook, node), timeout: 30, onFailure: 'block' }
   : { type: 'command', command: `"${node}" "${hook}" ${event}`, timeout: 10 }] });
-const isOurs = h => /voice-hook\.mjs/.test(h?.command || '');
+const OURS = /(?:voice|question)-hook\.mjs/, isOurs = h => OURS.test(h?.command || '');
 const ours = d => Object.entries(d.hooks || {}).flatMap(([event, groups]) => groups.flatMap((group, i) => (group.hooks || []).flatMap((hook, n) => isOurs(hook) ? [{ event, group, hook, path: ['hooks', event, i, 'hooks', n] }] : [])));
 
 const space = (t, i) => { while (/\s/.test(t[i] || '')) i++; return i; };
@@ -178,7 +182,7 @@ function cut(t, path) {
   return t.slice(0, from) + t.slice(to);
 }
 
-export const hasHook = text => ours(JSON.parse(text)).length > 0;
+export const hasHook = text => ours(JSON.parse(text)).length > 0, mentions = text => OURS.test(text);
 export function withoutHook(text) {
   for (;;) {
     const d = JSON.parse(text), [first] = ours(d);
@@ -207,13 +211,15 @@ export function others(text) {
   if (d.hooks && !Object.keys(d.hooks).length) delete d.hooks;
   return JSON.stringify(d);
 }
+// Can a question be answered on the page? Without this hook it stays at the PC, and everything else works
+export const answersQuestions = text => ours(JSON.parse(text)).some(h => h.event === 'PermissionRequest' && h.group.matcher === 'AskUserQuestion' && [...h.hook.command.matchAll(/"(\/[^"]+)"/g)].every(m => existsSync(m[1])));
 export function hookProblem(text) {                     // null when the guard can run, 'none' when it is not in there
-  const d = JSON.parse(text), have = ours(d);
+  const d = JSON.parse(text), have = ours(d).filter(h => h.event !== 'PermissionRequest');
   if (!have.length) return 'none';
   if (d.disableAllHooks) return 'has the hook, but disableAllHooks switches every hook off';
   const gone = have.flatMap(h => [...h.hook.command.matchAll(/"(\/[^"]+)"/g)].map(m => m[1])).find(p => !existsSync(p));
   if (gone) return `has a hook that needs ${tilde(gone)}, which is gone`;
-  if (!EVENTS.every(e => have.some(h => h.event === e && (!h.group.matcher || h.group.matcher === '*')))) return 'has only some of the hook entries';
+  if (!GUARD.every(e => have.some(h => h.event === e && (!h.group.matcher || h.group.matcher === '*')))) return 'has only some of the hook entries';
   return have.every(h => h.event !== 'PreToolUse' || h.hook.onFailure === 'block') ? null : 'has a guard that would let calls through when it fails';
 }
 

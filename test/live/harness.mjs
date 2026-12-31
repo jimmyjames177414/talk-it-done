@@ -22,7 +22,7 @@ export function hookSettings(node) {
 }
 
 // real: with the user's own settings, hooks and model as well, as an ordinary session has them
-export async function start(label, { mode = 'bypassPermissions', hooks = true, node = undefined, real = false, state, prefix = 'talk-probe-' } = {}) {
+export async function start(label, { mode = 'bypassPermissions', hooks = true, node = undefined, real = false, state, env = {}, prefix = 'talk-probe-' } = {}) {
   mkdirSync(ROOT, { recursive: true, mode: 0o700 });
   const dir = mkdtempSync(join(ROOT, `${label}-`)), work = join(dir, 'work');
   state ??= join(dir, 'state');
@@ -32,7 +32,7 @@ export async function start(label, { mode = 'bypassPermissions', hooks = true, n
   const name = `${prefix}${label}-${randomBytes(3).toString('hex')}`, sock = join(dir, 't.sock');
   const tmux = (...a) => execFileSync('tmux', ['-S', sock, ...a], { encoding: 'utf8' });
   const drop = Object.keys(process.env).filter(k => /^CLAUDE/.test(k)).flatMap(k => ['-u', k]);
-  tmux('new-session', '-d', '-x', '160', '-y', '50', '-s', 's', '-c', work, 'env', ...drop, `TALK_IT_DONE_STATE=${state}`,
+  tmux('new-session', '-d', '-x', '160', '-y', '50', '-s', 's', '-c', work, 'env', ...drop, `TALK_IT_DONE_STATE=${state}`, ...Object.entries(env).map(e => e.join('=')),
     'claude', '--name', name, ...(real ? [] : ['--model', 'haiku', '--setting-sources', 'project']), '--settings', join(dir, 'settings.json'), '--permission-mode', mode);
   const screen = () => tmux('capture-pane', '-p', '-t', 's');
   const sessions = join(homedir(), '.claude/sessions');

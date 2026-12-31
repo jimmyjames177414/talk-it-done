@@ -10,6 +10,8 @@ st.setAttribute('role','status');st.tabIndex=-1;for(const b of [yes,no,drop,go])
 let who='',board=null,news=false,again='',againT=0,act=-1e9,ask='',askT=0,read=false,pressed=0;const drafts=new Map(),sent=new Map(),notes=new Map();
 // A word about the last click, or about one that was not taken beside one that waits. It goes with the next click, and when the state of things there has changed
 const stand=s=>s?[s.typed&&s.typed.n,s.typed&&s.typed.state,s.ask&&s.ask.n].join():'',note=(id,text)=>notes.set(id,{text,at:stand(find(id))});
+// A question with choices lies over the field (ask.js) and needs more height: more
+const asks=typeof askPanel==='function'?askPanel(box,o):null;let more=0;
 const find=id=>board&&board.sessions.find(s=>s.id===id),wants=()=>board&&board.typing;
 function look(){let w=o.frame(),id='';try{id=w.oneOpen?w.oneOpen():''}catch{w=null}
  if(again){if(id||!w||!w.oneOpen)again='';else if(news&&find(again)){try{id=w.oneOpen(again)}catch{}if(id)again=''}else if(now()-againT>90000||news)again='';if(!id&&again)id=again}
@@ -18,6 +20,7 @@ function look(){let w=o.frame(),id='';try{id=w.oneOpen?w.oneOpen():''}catch{w=nu
  if(!wants())id='';
  if(id!==who){const had=who;if(who)drafts.set(who,field.value);who=id;field.value=drafts.get(id)||'';ask='';act=now();if(!!had!==!!id){box.hidden=!id;o.room()}if(id)field.focus({preventScroll:true})}
  if(!who)return;let line=false;try{line=w.assistant==='line'}catch{}box.classList.toggle('line',line);draw();
+ const tall=asks?asks.look(find(who),line):0;if(tall!==more){more=tall;if(tall)act=now();else field.focus({preventScroll:true});o.room()}
  // The page does not go home by itself while somebody types, waits, or reads the answer
  try{w.typing=!!field.value.trim()||busy()||now()-act<300000}catch{}}
 function busy(){const s=find(who),t=s&&s.typed;return !!t&&['heard','work','wait','ask'].includes(t.state)||!!sent.get(who)?.going}
@@ -34,6 +37,7 @@ function draw(){const s=find(who),y=wants();follow(s);const p=sent.get(who),t=s&
  else if(!y.on)text=y.own?'Typing is switched off.':'Voice is off in Home Assistant, so nothing can be sent.';
  else if(s.ask&&s.ask.page)q=s.ask;
  else if(word)text=word;
+ else if(asks&&asks.word()){const w=asks.word();text=w.text;bad=!w.good}
  else if(p&&p.no)text=p.no;
  else if(t&&t.state==='failed')text=(t.text||'That did not work.')+(p&&p.n===t.n&&p.left?its(p):'');
  else if(s.no)text=s.no;
@@ -55,7 +59,7 @@ go.onclick=send;field.oninput=()=>{act=now();const p=sent.get(who);if(p&&!p.goin
 field.onkeydown=e=>{if(e.key!=='Enter'||e.shiftKey||e.isComposing||e.keyCode===229)return;e.preventDefault();if(!e.repeat)send()};
 // Only a real click or key counts, none that a script makes
 yes.onclick=e=>{if(e.isTrusted&&ask&&!yes.disabled)tell('yes',ask)};no.onclick=e=>{if(e.isTrusted&&ask&&!no.disabled)tell('no',ask)};drop.onclick=()=>{const s=find(who);if(s&&s.typed)tell('drop',s.typed.n)};st.onscroll=()=>{if(who)draw()};
-setInterval(look,200);
-return{high:HIGH,board(b){if(!b||!Array.isArray(b.sessions))return;board=b;news=true;look()},
+for(const e of ['pointerdown','keydown'])box.addEventListener(e,()=>{act=now()});setInterval(look,200);
+return{get high(){return HIGH+more},board(b){if(!b||!Array.isArray(b.sessions))return;board=b;news=true;look()},
  // A new page is in the frame. What the PC tells it about the sessions is read here too
  loaded(){again=who;againT=now();news=false;try{const w=o.frame(),f=w.sessions;if(typeof f==='function')w.sessions=b=>{const r=f(b);this.board(b);return r}}catch{}}}}

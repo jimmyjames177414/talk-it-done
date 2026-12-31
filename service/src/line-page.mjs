@@ -32,6 +32,6 @@ export function slim(engine) {
 // life: whether her little stories come by themselves
 export function linePage(life = true) {
   const inScript = s => s.trim().replace(/<\/script/gi, '<\\/script');
-  const parts = { engine: inScript(slim(cut(read('line.html')))), player: inScript(read('player.js')), round: inScript(read('round.js')), agents: inScript(read('agents.js')), hold: inScript(read('hold.js')), scenes: json(LINE), life: String(!!life), assistants: json({ now: 'line', all: ASSISTANTS.map(({ id, name }) => ({ id, name })) }) };
+  const parts = { engine: inScript(slim(cut(read('line.html')))), player: inScript(read('player.js')), round: inScript(read('round.js')), agents: inScript(read('agents.js')), hold: `${inScript(read('hold.js'))}\n${inScript(read('pick.js'))}`, scenes: json(LINE), life: String(!!life), assistants: json({ now: 'line', all: ASSISTANTS.map(({ id, name }) => ({ id, name })) }) };
   return read('line-rachel.html').replace(/\{\{(\w+)\}\}/g, (m, k) => parts[k] ?? m);
 }

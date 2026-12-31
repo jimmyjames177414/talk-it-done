@@ -80,7 +80,7 @@ const SPOKEN = /^\W*Spoken:\W*(.+?)\s*$/gim, NEEDS = /^\W*Needs yes:(.*)$/gim;
 // What Claude wants the user's yes for before it does it: voice-hook.mjs tells it to write that line
 export const needs = text => ['delete', 'push', 'message'].filter(k => new RegExp(`\\b${k}`, 'i').test([...String(text).matchAll(NEEDS)].map(m => m[1]).join(' ')));
 // Said before a question that does not say itself what the yes to it allows: the yes must never allow what the user has not heard
-const ALLOWS = { delete: [/\b(?:delet|remov|eras|trash)/i, 'delete something'], push: [/\b(?:push|publish|deploy|releas|merg)/i, 'push or publish something'], message: [/\b(?:send|sent|messag|mail|repl)/i, 'send something to a person'] };
+export const ALLOWS = { delete: [/\b(?:delet|remov|eras|trash)/i, 'delete something'], push: [/\b(?:push|publish|deploy|releas|merg)/i, 'push or publish something'], message: [/\b(?:send|sent|messag|mail|repl)/i, 'send something to a person'] };
 // -> { body, ask, sure, full, short }: the whole answer; the question that waits for the user's yes, which comes after it; what that yes allows; both; and only its beginning
 export async function answer(text, wakeWords) {
   text = String(text);

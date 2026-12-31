@@ -2,6 +2,7 @@
 html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{position:absolute;left:0;top:0;width:960px;height:455px;border:0;transform-origin:0 0}
 #says{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);box-sizing:border-box;width:min(560px,92vw);padding:18px 24px;border-radius:16px;background:#2c3264;color:#fff6e4;font:20px/1.45 system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #ffd37a}#says:empty{display:none}#type{position:fixed}
 {{typing.css}}
+{{ask.css}}
 </style></head><body><iframe id="page" title="Your Claude Code sessions" sandbox="allow-scripts allow-same-origin"></iframe><div id="type" hidden></div><div id="says" role="status"></div><script>
 // The frame around the page of the Show: it asks the PC what to do next (service/src/browser.mjs), does it in the page, and tells what came of it.
 // After the # of the address, which a browser sends to nobody, stands a code that works once. It is traded for the key, and the key is kept in this browser for this address only
@@ -10,6 +11,7 @@ let key='',code=/^#code=([\w-]{43})$/.exec(location.hash)?.[1]||'',take=true,got
 try{key=localStorage.getItem('talk-it-done')||''}catch{}
 if(location.hash)history.replaceState(null,'','/');
 addEventListener('hashchange',()=>location.reload());       // the address with a code, put into a tab that is open already
+{{ask.js}}
 {{typing.js}}
 // Below the page stands the field for a session that is open in full. Its height never changes, so nothing moves while somebody types
 const T=document.getElementById('type'),fit=()=>{const low=T.hidden?0:typing.high,s=Math.min(innerWidth/960,Math.max(120,innerHeight-low)/455),y=Math.max(0,(innerHeight-low-455*s)/2),w=Math.min(innerWidth,Math.max(960*s,760));F.style.transform=`translate(${(innerWidth-960*s)/2}px,${y}px) scale(${s})`;

@@ -6,7 +6,7 @@ import { PAUSES } from '../service/src/media.mjs';
 import { cowFilms, films } from '../service/src/scenes.mjs';
 import { createSessions } from '../service/src/sessions.mjs';
 import { shelf } from '../service/src/videos.mjs';
-import { CONFIG, HOME, SCREEN, SHOW, SPEECH_UNITS, hookProblem, readSettings, settingsOf, tilde, unitFile, which } from './lib.mjs';
+import { CONFIG, HOME, SCREEN, SHOW, SPEECH_UNITS, answersQuestions, hookProblem, readSettings, settingsOf, tilde, unitFile, which } from './lib.mjs';
 
 const json = f => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } };
 export const READS = [
@@ -16,6 +16,8 @@ export const READS = [
     look: () => { const s = createSessions({ home: HOME }), { fresh, sessions: l } = s.list(); return fresh && !l.length ? 'no session is open now, so there is nothing to look at' : l.some(x => s.entry(x)?.messagingSocketPath) && 'open'; } },
   { data: 'The guard hook', needed: true, voice: true, typing: true, file: 'seven entries in `~/.claude/settings.json`', fills: '`scripts/install`', without: 'status only: nothing is ever sent to a session without it',
     look: () => { try { return !hookProblem(readSettings(settingsOf('.claude'))) && 'in place'; } catch { return false; } } },
+  { data: 'The hook for questions', needed: false, file: 'one entry in `~/.claude/settings.json`', fills: '`scripts/install`', without: 'a question with choices can be answered at the PC only',
+    look: () => { try { return answersQuestions(readSettings(settingsOf('.claude'))) && 'in place'; } catch { return false; } } },
   { data: 'Secret, broker login, settings', needed: true, file: '`~/.config/talk-it-done/config.json`', fills: '`scripts/install`, then `scripts/settings`', without: 'the service does not start',
     look: () => !!json(CONFIG)?.secret && 'made' },
   { data: 'Home Assistant with a Mosquitto broker', needed: true, voice: true, file: 'its address, `mqtt.url` in `config.json`', fills: '`scripts/home-assistant`, or your own', without: 'no voice at all: your sessions stand in a browser (`scripts/screen`), and there you type to them',

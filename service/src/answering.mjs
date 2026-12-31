@@ -1,0 +1,95 @@
+// Who may answer a question that a session asks with choices, and with which words. The questions themselves are in questions.mjs; desk.mjs calls this and holds the switches.
+//   A click on the page in the browser counts in every mode, as long as typing is on: whoever has the key of the page sits at this PC.
+//   A voice, and a finger on a Show, count in "Acts without a yes" only: there anybody in the room can speak or tap. And never for a question that speaks of deleting,
+//   publishing, sending, paying or giving rights, nor for one that cannot be heard whole: those are answered on the page or at the PC.
+// An answer allows nothing: what the guard holds back still waits for a yes of its own (hooks/voice-hook.mjs).
+import { aloud, answersOf, choiceOf, grave, kept, taken } from './questions.mjs';
+import { keysOut, toSpeech } from './speech.mjs';
+import { plain } from './typing.mjs';
+
+const HEARD_MS = 10 * 60_000, STANDS_MS = 60_000, NEXT_MS = 60_000, AGE_MS = 10_000, SURE_MS = 6000;      // STANDS_MS: so long the choices come up by themselves on a Show once they were read out
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1), low = s => /^(?:Which|What|Should|Shall|How|Do|Does|Is|Are|Where|When|Who|Can|Would)\b/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s;
+export const ELSEWHERE = typed => `This one is answered ${typed ? 'on the page or ' : ''}at the PC.`;
+
+// enabled(), acts(), typed(): is voice or typing on at all, is the mode the one that acts, can somebody type on a page now. say: makes the reply. chose(s, key): the user speaks to this session now
+export function createAnswers({ store, claude, enabled, acts, typed, wake, say, chose = () => {}, wait, now, log = () => {} }) {
+  const heard = new Map(), halves = new Map(), soon = new Map(), why = new Map();      // question -> { key: when it was read out there }; the Echo -> { n, choices, until }; session -> looks; question -> kept()
+  const reason = q => { if (!why.has(q.n)) why.set(q.n, kept(q.questions, wake)); return why.get(q.n); };
+  const clean = t => toSpeech(t, wake), open = id => { const q = store.of(id); return q?.state === 'open' ? q : null; };
+  const became = (q, words) => ({ on: `${words ? `${cap(words)}. ` : ''}It goes on.`, pc: 'It was answered at the PC.', shut: 'It was closed at the PC, without an answer from here.', lost: 'No word came back whether the answer was taken. Look at the session.', sent: 'The answer is on its way, and the session has not confirmed it yet.' })[q.state] || q.no;
+
+  // Once, whole, and only while it stands in the terminal. -> '' when it is on its way, else why not
+  function send(q, s, choices) {
+    const answers = answersOf(q.questions, choices);
+    if (!answers) return 'That was not a whole answer, so nothing was sent.';
+    if (!s || claude.status(s) !== 'waiting' || !store.send(q, answers)) return 'That question is no longer open, so nothing was sent.';
+    q.took = choices; log(`an answer to ${s.id.slice(0, 8)}, ${q.questions.length} questions`); return '';
+  }
+  async function sent(q, words) { for (let i = 0; q.state === 'sent' && i < SURE_MS / 150; i++) { await wait(150); store.look(); } return became(q, words); }
+
+  // From the page (answer) or a Show (pick, n: "<number>.<choices of the first question>.<of the second>", such as "0123456789abcdef.1.0,2"). -> what to say of it
+  async function tap({ do: what, id, n, choices, age }, sessions) {
+    if (!(age >= 0 && age < AGE_MS)) return log('answer refused: old');
+    const [number, ...some] = what === 'pick' && typeof n === 'string' ? n.split('.') : [n], q = store.get(number), s = sessions.find(s => s.id === id);
+    if (!q || store.of(id) !== q) return 'That question is no longer open, so nothing was sent.';
+    const not = what === 'pick' ? !enabled() || !acts() || !claude.guarded(s) ? 'Not from here now, so nothing was sent.' : reason(q) ? ELSEWHERE(typed()) : '' : !typed() ? 'Typing is off, so nothing was sent.' : '';
+    if (not) { log('answer refused: not from there'); return not; }
+    if (what === 'pick') { if (some.some(p => !/^\d{1,2}(?:,\d{1,2})*$/.test(p))) return log('answer refused: malformed'); choices = some.map(p => ({ picks: p.split(',').map(Number), own: '' })); }
+    const no = send(q, s, choices); if (no) { q.no = no; return no; }
+    const words = taken(q.questions, choices, clean); return what === 'pick' ? sent(q, words) : '';
+  }
+
+  // ---- By voice ----
+  const elsewhere = (q, name) => acts() && !reason(q) && guards(q) ? '' : acts() ? ELSEWHERE(typed()) : `${cap(name)} is waiting for you at the PC, and I can't answer that by voice. Nothing was sent.`;
+  const guards = q => { const s = claude.sessions().sessions.find(s => s.id === q.session); return !!s && claude.guarded(s); };
+  const half = (q, key) => { const h = halves.get(key); return h?.n === q.n && h.until > now() ? h.choices : []; };
+  async function spoken(q, s, name, key, text) {
+    const no = elsewhere(q, name); if (no) return say(no, { code: 'waiting' });
+    const before = half(q, key), i = before.length, one = choiceOf(text, q.questions[i], wake); halves.delete(key);
+    if (!one) return null;
+    if (one.own && grave(one.own)) return say(ELSEWHERE(typed()));
+    const choices = [...before, one], next = q.questions[i + 1];
+    if (next) { halves.set(key, { n: q.n, choices, until: now() + NEXT_MS }); return say(`${cap(taken([q.questions[i]], [one], clean))}. Next: ${low(aloud(next, wake))}`, { listen: true }); }
+    const words = taken(q.questions, choices, clean), wrong = send(q, s, choices); if (wrong) return say(wrong);
+    chose(s, key); return say(await sent(q, words), { pending: true });
+  }
+  // Something was said that names no session. It is an answer only when it clearly is one of the choices, and only to what this Echo read out, or to the session the user speaks to. null: it is none
+  async function said(text, c, { key, check, sessions, all, current }) {
+    if (!['prompt', 'select', 'ask'].includes(c.kind) || c.sure || check && /^\W*(?:yes|yeah|yep|sure|no|nope|okay|ok)\b/i.test(text)) return null;
+    const mine = store.list().filter(q => open(q.session) === q && now() - (heard.get(q.n)?.[key] ?? -Infinity) < HEARD_MS), own = current && open(current.id), all4 = mine.length ? mine : own ? [own] : [];
+    const fit = all4.filter(q => choiceOf(text, q.questions[half(q, key).length], wake)); if (!fit.length) return null;
+    if (c.kind === 'select' && [...all.values()].some(n => n === c.name)) return null;      // "use menu", and there is a session menu
+    if (fit.length > 1) return say(`${cap(['', '', 'two', 'three', 'four'][fit.length] || String(fit.length))} sessions ask something, so nothing was sent. Say, tell ${all.get(fit[0].session)}, and then your answer.`);
+    const s = sessions.find(s => s.id === fit[0].session); return s ? spoken(fit[0], s, all.get(s.id), key, text) : null;
+  }
+  // It was said to this session, which waits. null: there is no question that is known here
+  async function to(s, text, name, key) {
+    const q = open(s.id); if (!q || !acts()) return null;
+    return await spoken(q, s, name, key, text) || say('I did not catch which one, so nothing was sent. Say its number, or say, my answer is, and then your own words.');
+  }
+  // What is said when it comes up. '' when nothing is known of a question
+  function words(s, name) {
+    const q = open(s.id); if (!q) return ''; const many = q.questions.length;
+    if (reason(q) === 'unheard') return `${cap(name)} asks something that is better read. ${ELSEWHERE(typed())}`;
+    const no = acts() && claude.guarded(s) && !reason(q) ? '' : ` ${ELSEWHERE(typed())}`;
+    return `${cap(name)} asks${many > 1 ? ` ${many} things. First` : ''}: ${low(aloud(q.questions[0], wake))}${no}`;
+  }
+  // The session waits, and its hook is about to say for what: two looks long
+  function comes(s) {
+    if (s.reg?.waitingFor === 'permission prompt' || !store.wanted() || store.of(s.id)?.state === 'open') { soon.delete(s.id); return false; }
+    const n = (soon.get(s.id) || 0) + 1; soon.set(s.id, n); if (n > 2) soon.delete(s.id); return n <= 2;
+  }
+  const hears = (n, key) => { if (store.get(n)) heard.set(n, { ...heard.get(n), [key]: now() }); };
+
+  // ---- For the board. The page in the browser has it as the session wrote it, a Show as it is spoken, and only while a finger there may answer, or is told that it may not ----
+  function row(s) {
+    const q = store.of(s.id); if (!q) return {};
+    const over = !['open', 'sent'].includes(q.state), web = typed(), read = web ? t => keysOut(plain(t)) : clean;
+    if (!web && (!enabled() || !acts() || !claude.guarded(s))) return {};
+    const no = web || !reason(q) ? '' : ELSEWHERE(false), all = !over && (web || reason(q) !== 'unheard');
+    return { quest: { n: q.n, state: over ? 'over' : q.state, web, no: over ? became(q, q.took ? taken(q.questions, q.took, read) : '') : no || q.no, good: q.state === 'on' || q.state === 'pc', now: !over && !web && !no && Object.values(heard.get(q.n) || {}).some(t => now() - t < STANDS_MS),
+      list: all ? q.questions.map(x => ({ head: read(x.header), text: read(x.question), multi: x.multi, options: x.options.map(o => ({ label: read(o.label), about: read(o.description) })) })) : [] } };
+  }
+  function look() { store.look(); for (const m of [heard, why]) for (const n of m.keys()) if (!store.get(n)) m.delete(n); }
+  return { look, tap, said, to, words, comes, hears, row, open };
+}

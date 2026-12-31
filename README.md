@@ -26,6 +26,10 @@ Everything in these pictures is made up. They are from the demo, except the five
 |---|---|
 | <img src="docs/pictures/two-at-once.png" width="400" alt="Request 2 is being answered while request 1 is still worked on"> | <img src="docs/pictures/heard-too-late.png" width="400" alt="I heard this too late, so I did not send it. A button: Send it"> |
 
+**A session stops with a question, and you answer from where you are.** Click a choice on the page, or say "the second one". It stands in the terminal too, and the first answer counts. When it asks for a permission or shows a plan, you answer at the PC.
+
+<img src="docs/pictures/question.png" width="560" alt="One session in full, and below it its question with three choices, and a field for an answer in your own words">
+
 **Your sessions, those that need you first.** A tap shows one in full: talk to it, have its last answer read out, stop it, or reopen a closed one.
 
 | | |
@@ -118,7 +122,7 @@ scripts/install --dry-run
 scripts/install
 ```
 
-It makes a secret and a broker password, puts its hook into `~/.claude/settings.json` after a backup, and installs a service of your own user. No sudo.
+It makes a secret and a broker password, puts its two hooks into `~/.claude/settings.json` after a backup, and installs a service of your own user. No sudo.
 
 **Now see your own sessions, live.** Start `claude` in a second terminal, if none is open, and then:
 
@@ -217,6 +221,7 @@ Keep a Show off Wi-Fi until it is unlocked: Amazon closes these ways in with upd
 | "Stop the current task" | One Escape, for sessions inside tmux |
 | "Resume the garden session" | Reopens a closed one in tmux, in normal permission mode |
 | "Never mind", also at the end of a sentence | Takes the request back |
+| "Computer, the second one", "Postgres", or "my answer is ..." | Answers a session's question with choices. Only in "Acts without a yes", and not when its words speak of deleting, publishing, sending, paying or rights |
 | "Computer, yes" or "Computer, no" | Answers the question before something is deleted, published or sent to a person |
 | "Play the latest video", "pause", "rewind" | On the Show |
 
@@ -257,6 +262,7 @@ Rachel and the family are ours, shown as an example. Put in your own.
 - **The Voice switch** in Home Assistant turns everything off, also in the middle of a task.
 - **What you type on the page in the browser** goes by the same rules, through the same guard. A yes there is a click on the button, and a typed one does not count.
   `scripts/screen --typing off` ends it, also in the middle of a task.
+- **A question with choices** can be answered on the page in every mode, and by voice or on a Show only in "Acts without a yes". An answer is no yes to the three above: [docs/safety.md](docs/safety.md#questions-with-choices).
 - **What goes out:** your requests and the files a session reads go to Anthropic, as with everything you type into Claude Code. Your voice stays on this PC with an Echo Show or a headset.
   Talk It Done sends nothing to its author and has no statistics.
 

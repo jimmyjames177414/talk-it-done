@@ -14,8 +14,12 @@ export const plain = t => String(t).toWellFormed().replace(/\r\n?|[\u0085\u2028\
 // What the page sends, checked: only what has the right shape goes on, and nothing beside it. -> what desk.mjs takes, or null
 // Its age counts from here. The browser may have another clock, as one in Windows has beside WSL
 export function wish(d) {
-  if (!['type', 'yes', 'no', 'drop'].includes(d?.do) || typeof d.id !== 'string' || !UUID.test(d.id) || typeof d.n !== 'string' || !/^[\w-]{8,64}$/.test(d.n)) return null;
+  if (!['type', 'yes', 'no', 'drop', 'answer'].includes(d?.do) || typeof d.id !== 'string' || !UUID.test(d.id) || typeof d.n !== 'string' || !/^[\w-]{8,64}$/.test(d.n)) return null;
   const w = { do: d.do, id: d.id, n: d.n, age: 0 };
+  if (d.do === 'answer') {                          // to a question with choices: which of them, or own words, for each question. questions.mjs says whether that is a whole answer
+    const ok = Array.isArray(d.choices) && d.choices.length > 0 && d.choices.length <= 8 && d.choices.every(c => Array.isArray(c?.picks) && c.picks.length <= 12 && c.picks.every(Number.isInteger) && typeof c.own === 'string' && c.own.length <= LONGEST);
+    return ok ? { ...w, choices: d.choices.map(c => ({ picks: [...c.picks], own: plain(c.own) })) } : null;
+  }
   if (d.do !== 'type') return w;
   const text = typeof d.text === 'string' ? plain(d.text) : '';
   return text && text.length <= LONGEST ? { ...w, text } : null;

@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createSessions } from '../service/src/sessions.mjs';
 import { DEFAULTS } from '../service/src/settings.mjs';
-import { CONFIG, CONFIG_DIR, HOME, REPO, SCREEN_UNIT, STATE, UNIT, UNIT_FILE, browserOf, brokerUrl, checkClaude, checkInbound, checkNode, checkSessions, checkSystemd, checkTool, editSettings, hasHook, logins, parse, readSettings, screenUnit, script, settingsOf, systemctl, tilde, long, unitFile, which, withHook, writeAtomic } from './lib.mjs';
+import { CONFIG, CONFIG_DIR, HOME, REPO, SCREEN_UNIT, STATE, UNIT, UNIT_FILE, browserOf, brokerUrl, checkClaude, checkInbound, checkNode, checkSessions, checkSystemd, checkTool, editSettings, hasHook, logins, mentions, parse, readSettings, screenUnit, script, settingsOf, systemctl, tilde, long, unitFile, which, withHook, writeAtomic } from './lib.mjs';
 
 const say = text => console.log(text);
 let dry = false, steps = 0;
@@ -70,7 +70,7 @@ async function main() {
   // Look at every file before touching the first one. A login that has the hook already is brought up to date too.
   const { c, changed } = config(broker), named = opt.login.map(n => `.claude-${n}`);
   for (const l of ['.claude', ...named]) if (!/^\.claude[\w.-]*$/.test(l) || !existsSync(join(HOME, l))) throw new Error(`there is no login folder ~/${l}`);
-  const targets = [...new Set(['.claude', ...named, ...logins().filter(l => { const t = readFileSync(settingsOf(l), 'utf8'); return t.includes('voice-hook.mjs') && hasHook(readSettings(settingsOf(l))); })])];
+  const targets = [...new Set(['.claude', ...named, ...logins().filter(l => { const t = readFileSync(settingsOf(l), 'utf8'); return mentions(t) && hasHook(readSettings(settingsOf(l))); })])];
   for (const l of targets) editSettings(l, withHook, { dry: true });
 
   const lock = join(REPO, 'service/package-lock.json'), built = join(REPO, 'service/node_modules/.package-lock.json');

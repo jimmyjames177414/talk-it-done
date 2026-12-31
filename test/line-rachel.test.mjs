@@ -63,7 +63,7 @@ async function inside(steps, flags = [], page = linePage(), quick = true) {
 describe('Line Rachel', { concurrency: 2 }, () => {
 test('the page in one piece: the engine is cut exactly, only what is drawn goes over, and nothing is fetched', () => {
   const p = linePage(), engine = readFileSync(new URL('../service/src/show/line.html', import.meta.url), 'utf8');
-  assert.doesNotMatch(p, /\{\{|https?:\/\//); assert.ok(p.length < 530_000, `${p.length}`); assert.equal(p.match(/<script>/g).length, p.match(/<\/script>/g).length); assert.equal(p.match(/<\/body>/g).length, 1);
+  assert.doesNotMatch(p, /\{\{|https?:\/\//); assert.ok(p.length < 540_000, `${p.length}`); assert.equal(p.match(/<script>/g).length, p.match(/<\/script>/g).length); assert.equal(p.match(/<\/body>/g).length, 1);
   for (const [a] of CUTS) { assert.throws(() => cut(engine.replace(a, '')), /engine has changed/); assert.throws(() => cut(engine.replace(a, () => a + a)), /engine has changed/); }
   assert.throws(() => slim(cut(engine).replace('"knot":', '"knit":')), /no drawing: knot/); for (const a of ASSISTANTS) assert.ok(p.includes(JSON.stringify({ id: a.id, name: a.name }))); assert.ok(p.includes(JSON.stringify(LINE)));
 });

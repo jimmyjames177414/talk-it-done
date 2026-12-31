@@ -1,0 +1,9 @@
+/* The question over the field (ask.js), in the colours that typing.css gives the field */
+#type .quest{position:absolute;inset:0;z-index:1;display:grid;grid-template-rows:minmax(0,1fr) 50px 20px;gap:9px;padding:12px 22px 10px;background:var(--bg)}#type .quest[hidden]{display:none}
+#type .qb{overflow-y:auto;overflow-wrap:anywhere;white-space:pre-wrap;scrollbar-width:thin}#type .qh{font-size:15px;line-height:20px;color:var(--soft)}#type .qh:empty{display:none}#type .qt{font-weight:600;color:var(--warn);font-size:21px;line-height:28px;padding-bottom:8px}
+#type .ql{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:2px}#type .ql.three{grid-template-columns:1fr 1fr 1fr}
+#type button.qo{height:auto;min-height:66px;padding:8px 14px;text-align:left;display:flex;flex-direction:column;justify-content:center;background:var(--in);overflow-wrap:anywhere;white-space:pre-wrap;min-width:0}#type .qo b{font-size:19px;line-height:24px}#type .qo span{font-weight:400;font-size:15px;line-height:20px;color:var(--soft)}
+#type .qo:hover:enabled{border-color:var(--warn)}#type button.qo.on{background:var(--warn);border-color:var(--warn);color:var(--ink)}#type .qo.on span{color:var(--ink)}
+#type .qf{display:flex;gap:10px}#type .qf button{flex:none;width:120px;height:50px;font-size:19px}#type .qf input{flex:1;min-width:0;height:50px;padding:0 14px;font:inherit;color:var(--fg);background:var(--in);border:2px solid var(--edge);border-radius:14px}#type .qf input::placeholder{color:var(--soft);opacity:1}
+#type.line .qf input{border-radius:16px 13px 18px 12px/13px 17px 12px 18px;border-width:3px}#type .qw{font-size:15px;line-height:20px;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#type .qw.bad{color:var(--bad)}
+@media(max-width:760px){#type .ql.three{grid-template-columns:1fr 1fr}#type .quest{padding:10px 12px}}
