@@ -45,6 +45,8 @@ export function createClaude({ state, home = homedir(), ...more }) {
   const unmark = (s, id, was) => { if (readJSON(voiceFile(s))?.id !== id) return; if (was) writePrivate(voiceFile(s), JSON.stringify(was)); else rmSync(voiceFile(s), { force: true }); };
   // Voice went off, or stricter, while this session still works on a spoken prompt that may act: from here on it may only read
   const restrain = id => { const rec = UUID.test(id) && readJSON(at('voice', `${id}.json`)); if (rec?.mode === 'act') writePrivate(at('voice', `${id}.json`), JSON.stringify({ ...rec, mode: 'conversation' })); };
+  // The same for every request that was typed in the browser, also one that is answered: a job it left behind may start a turn of its own
+  const restrainTyped = () => { for (const f of readdirSync(at('voice'))) if (f.endsWith('.json') && readJSON(at('voice', f))?.typed) restrain(f.slice(0, -5)); };
   // The prompt the user's yes went with is answered: what follows in this session needs a yes of its own
   const unsure = id => { const rec = UUID.test(id) && readJSON(at('voice', `${id}.json`)); if (rec?.sure) writePrivate(at('voice', `${id}.json`), JSON.stringify({ ...rec, sure: undefined })); };
   const follow = id => writeFileSync(at('follow', id), '', { mode: 0o600 });
@@ -98,5 +100,5 @@ export function createClaude({ state, home = homedir(), ...more }) {
       if (UUID.test(id) && !liveIds.has(id) && old(at(d, f))) forget(id);
     }
   }
-  return { sessions: all.list, status: all.status, turnedBack: all.turnedBack, guarded, mark, unmark, restrain, unsure, follow, unfollow, followAll, send: all.send, stop: all.stop, lastAnswer, past: all.past, resume: all.resume, events, tidy, eventsDir: at('events') };
+  return { sessions: all.list, status: all.status, turnedBack: all.turnedBack, guarded, mark, unmark, restrain, restrainTyped, unsure, follow, unfollow, followAll, send: all.send, stop: all.stop, lastAnswer, past: all.past, resume: all.resume, events, tidy, eventsDir: at('events') };
 }

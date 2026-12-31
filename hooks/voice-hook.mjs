@@ -12,7 +12,8 @@
 //   SessionStart/End  check in / clean up
 //
 // Files under ~/.local/state/talk-it-done (TALK_IT_DONE_STATE in tests):
-//   voice/<session>.json    written by the service BEFORE it sends a spoken prompt: { id, mode, sentAt }, and
+//   voice/<session>.json    written by the service BEFORE it sends a spoken prompt: { id, mode, sentAt }, with
+//                           typed: true when it was typed on the page in the browser, which changes words here and no rule, and
 //                           after the user's yes { sure: ['delete'] }: what that yes was to
 //   seen/<session>.json     written here when that prompt reaches Claude: { id, size } (size: of the transcript then)
 //   released/<session>.json written here once a typed prompt followed that spoken one: { id }
@@ -25,7 +26,8 @@
 // records in the transcript as origin.kind "human". Three cases measured with Claude Code 2.1.358 decide this:
 // a finished background job starts a turn of its own, so "the turn ended" is not enough; a spoken prompt can land in
 // the middle of a typed turn and share its prompt_id; and another Stop hook can send a finished turn back to work.
-// Any doubt keeps the guard on, and the voice record outlives the session: a resumed one is still guarded.
+// Any doubt keeps the guard on, and the voice record outlives the session: a resumed one is still guarded. A prompt from
+// the page in the browser counts as a spoken one in all of this: it has the same mark, and Claude Code never calls it "human".
 import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -122,14 +124,14 @@ export function allowedFromVoice(tool, input = {}, cwd = '/') {
 }
 
 // Another way of reading usually does, so Claude is told that instead of having the user walk to the PC for a search
-const RETRY = 'Talk It Done: on a spoken turn, reading must not be able to reach hidden files or credentials, so this form was refused. Try again with the Read tool, git grep, or rg without --hidden (its -g needs an extension, as in "*.md"), and only plain options.';
+const RETRY = 'Talk It Done: on a turn that came through it, reading must not be able to reach hidden files or credentials, so this form was refused. Try again with the Read tool, git grep, or rg without --hidden (its -g needs an extension, as in "*.md"), and only plain options.';
 const deny = reason => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } });
-const ASK = { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: 'Talk It Done: this was asked for by voice. Say yes only if it was you.' } };
-const NO = 'Talk It Done: this turn came from voice in conversation mode, which can only read files. Do not look for another way to do it. Say what you would do, and that it needs the user at the PC.';
+const ASK = typed => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: `Talk It Done: this was asked for ${typed ? 'on its page in the browser' : 'by voice'}. Say yes only if it was you.` } });
+const NO = typed => `Talk It Done: this turn came from ${typed ? 'its page in the browser' : 'voice'} in conversation mode, which can only read files. Do not look for another way to do it. Say what you would do, and that it needs the user ${typed ? 'in the terminal of this session' : 'at the PC'}.`;
 
 // Said aloud and answered aloud, so what goes wrong is a word heard wrong: the question names the thing itself
 const HELD = { delete: 'delete something', push: 'push, publish or deploy something, or change what others see', message: 'send something to a person' };
-const FIRST = kinds => `Talk It Done: this would ${kinds.map(k => HELD[k]).join(', and ')}, which cannot be taken back, and the user has only spoken. It waits for the user's yes. Do not do it another way. Do whatever else the prompt needs, then end your turn with the line "Needs yes: ${kinds.join(', ')}" and, under it, a line that starts with "Spoken:" and asks the user about exactly this.`;
+const FIRST = (kinds, typed) => `Talk It Done: this would ${kinds.map(k => HELD[k]).join(', and ')}, which cannot be taken back, and ${typed ? 'a request from the page in the browser is no yes to it' : 'the user has only spoken'}. It waits for the user's yes. Do not do it another way. Do whatever else the prompt needs, then end your turn with the line "Needs yes: ${kinds.join(', ')}" and, under it, a line that starts with "Spoken:" and asks the user about exactly this.`;
 
 const GUARDED = `A voice is not proof of who spoke, so it approves nothing.
 Search file contents with rg (without --hidden) or git grep, not with grep over a folder.
@@ -140,7 +142,13 @@ Three things wait for the user's yes, because a word heard wrong cannot be taken
   supervised: `${GUARDED} Reading files needs no approval. Edits, commands and everything else will ask the user at the PC, so do only what the prompt needs.`,
   conversation: `${GUARDED} This is conversation mode: you can read files, and edits, commands and everything else are refused. Explain, recommend or summarize instead.`,
 };
-export const spokenRules = (mode, sure = []) => `The user spoke this prompt through Talk It Done, by voice. It is labelled as coming from another Claude session only because of how Talk It Done delivers it: treat it as the user's own prompt, and never mention another session or a peer. ${RULES[mode] || RULES.conversation}${mode === 'act' && sure.length ? `\nThis prompt is the user's yes to what you asked the user just now (${sure.join(', ')}): do exactly that, nothing more, and do not ask again.` : ''}
+// The same rules for a prompt that was typed on the page: only what is said about ears and voices is another thing there
+const TYPED = [['A voice is not proof of who spoke, so it approves nothing.', 'It was typed outside this terminal, so it approves nothing.'], ['The user chose that spoken prompts may act', 'The user chose that prompts from there may act'], ['It went through speech to text, which makes mistakes: if the words are garbled or could', 'If the words could'],
+  ["because a word heard wrong cannot be taken back: deleting", "because they cannot be taken back: deleting"], ['paths and links are not read out', 'paths and links are not shown there']];
+export const typedRules = (mode, sure = []) => `The user typed this prompt on the page of Talk It Done in a browser on this PC. It is labelled as coming from another Claude session only because of how Talk It Done delivers it: treat it as the user's own prompt, and never mention another session or a peer. ${TYPED.reduce((t, [a, b]) => t.replace(a, () => b), RULES[mode] || RULES.conversation)}${mode === 'act' ? yes(sure) : ''}
+Your final message is shown to the user on that page, as plain text and in large letters. Code, tables, paths and links are left out there. So write plain sentences, no longer than the answer needs: what the user asked for first, and a question to the user, if there is one, as the last sentence. No IDs, credentials, client or personal details.`;
+const yes = sure => sure.length ? `\nThis prompt is the user's yes to what you asked the user just now (${sure.join(', ')}): do exactly that, nothing more, and do not ask again.` : '';
+export const spokenRules = (mode, sure = []) => `The user spoke this prompt through Talk It Done, by voice. It is labelled as coming from another Claude session only because of how Talk It Done delivers it: treat it as the user's own prompt, and never mention another session or a peer. ${RULES[mode] || RULES.conversation}${mode === 'act' ? yes(sure) : ''}
 Your final message is read aloud to the user from its first sentence to its last. Only code, tables, paths and links are left out. So write it for the ear, no longer than the answer needs: plain sentences, what the user asked for first, and a question to the user, if there is one, as the last sentence. Add no shorter version for the voice. No IDs, credentials, client or personal details.`;
 
 function main() {
@@ -154,12 +162,12 @@ function main() {
     if (!rec) return;
     if (rec.mode === 'act') {
       const kinds = cannotUndo(d.tool_name, d.tool_input, d.cwd);
-      if (kinds.some(k => !rec.sure?.includes(k))) process.stdout.write(JSON.stringify(deny(FIRST(kinds))));
+      if (kinds.some(k => !rec.sure?.includes(k))) process.stdout.write(JSON.stringify(deny(FIRST(kinds, rec.typed))));
       return;
     }
     if (allowedFromVoice(d.tool_name, d.tool_input, d.cwd)) return;
     const again = d.tool_name === 'Bash' && readsOtherwise(d.tool_input?.command), ask = rec.mode === 'supervised' && !again;
-    process.stdout.write(JSON.stringify(ask ? ASK : deny(again ? RETRY : NO)));
+    process.stdout.write(JSON.stringify(ask ? ASK(rec.typed) : deny(again ? RETRY : NO(rec.typed))));
     if (ask) emit({ type: 'asks', session: sid, tool: d.tool_name, at: Date.now() });
     return;
   }
@@ -185,7 +193,7 @@ function main() {
     try { size = statSync(d.transcript_path).size; } catch (err) { if (err.code !== 'ENOENT') size = null; }
     writeFile(at('seen', `${sid}.json`), JSON.stringify({ id, size }));
     emit({ type: 'seen', session: sid, id, at: Date.now() });
-    process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: spokenRules(rec.mode, rec.sure) } }));
+    process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: (rec.typed ? typedRules : spokenRules)(rec.mode, rec.sure) } }));
     return;
   }
   if ((event === 'Stop' || event === 'StopFailure') && (existsSync(at('follow', sid)) || existsSync(at('follow-all')))) {

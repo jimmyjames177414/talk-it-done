@@ -90,7 +90,7 @@ one script puts both there.
 
 ## Set it up
 
-You can stop after any step and have something that works: the demo after step 1, your own sessions in a browser after step 2, typing to them after step 4, talking to them after step 6. The programs are free.
+You can stop after any step and have something that works: the demo after step 1, your own sessions in a browser after step 2, and typing to them there, talking to them after step 6. The programs are free.
 You need a Claude plan or an API key that Claude Code runs on, and what you say counts there like what you type.
 
 **What you need first.** For steps 1 and 2 the system, git, Node and Claude Code are enough.
@@ -128,8 +128,9 @@ It makes a secret and a broker password, puts its hook into `~/.claude/settings.
 scripts/screen                   # prints an address: open it in a browser on this PC, within 15 minutes
 ```
 
-It is the page of the demo with your sessions on it: what each does, what you asked it last and what it said. No Home Assistant and no Echo. Without voice it only shows, and nothing can be sent
-to a session. Only this PC can open it, and that address works once: [docs/browser.md](docs/browser.md).
+It is the page of the demo with your sessions on it: what each does, what you asked it last and what it said. No Home Assistant and no Echo. **Click a session and type to it** below the page: the
+answer stands there. It begins in the mode **Conversation only**, so a session may read and answer, and change nothing. `scripts/screen --mode` picks another one, `scripts/screen --typing off`
+ends the typing. A session that was open before the install takes nothing until you typed in its terminal once. Only this PC can open the page, and that address works once: [docs/browser.md](docs/browser.md).
 
 **3. Home Assistant.** You have none:
 
@@ -140,7 +141,7 @@ scripts/home-assistant           # 5 to 15 minutes, most of them silent
 This gets Home Assistant and Mosquitto, runs both for this PC only, and connects everything. You have one already: follow [docs/home-assistant-setup.md](docs/home-assistant-setup.md),
 about 40 minutes by hand, and end with `scripts/install --broker mqtt://<its address>:1883`.
 
-**4. Try it by typing.** No device needed yet. Start `claude` in a second terminal, then open http://127.0.0.1:8123. The user is `home`, and `scripts/doctor --copy-ha-password` puts
+**4. Try Home Assistant by typing.** No device needed yet. Start `claude` in a second terminal, then open http://127.0.0.1:8123. The user is `home`, and `scripts/doctor --copy-ha-password` puts
 the password on the clipboard. On the dashboard **Talk It Done** switch **Voice** on, tap the speech bubble at the top right, and type "What sessions are running?"
 
 <img src="docs/pictures/typing.png" width="560" alt="The window Assist of Home Assistant. Typed: What sessions are running? The answer: One session. Website is idle. Typed: What is the secret word in notes.txt? The session reads the file and answers.">
@@ -246,7 +247,7 @@ Rachel and the family are ours, shown as an example. Put in your own.
 
 ## Safety
 
-| Mode, chosen in Home Assistant | Reading files | Everything else |
+| Mode, chosen in Home Assistant, or without it with `scripts/screen --mode` | Reading files | Everything else |
 |---|---|---|
 | Conversation only (the default) | allowed | refused |
 | Supervised | allowed | asks at the PC, and the Echo says that it waits for you |
@@ -256,6 +257,8 @@ Rachel and the family are ours, shown as an example. Put in your own.
   usual commands for the three, not every one, and it takes overwriting a file for ordinary work. There only Claude's own question stands before it: [docs/safety.md](docs/safety.md#what-waits-for-a-yes).
 - **A yes does not prove who spoke.** In "Acts without a yes" whatever is heard can run commands, also a guest or the television.
 - **The Voice switch** in Home Assistant turns everything off, also in the middle of a task.
+- **What you type on the page in the browser** goes by the same rules, through the same guard. A yes there is a click on the button, and a typed one does not count.
+  `scripts/screen --typing off` ends it, also in the middle of a task.
 - **What goes out:** your requests and the files a session reads go to Anthropic, as with everything you type into Claude Code. Your voice stays on this PC with an Echo Show or a headset.
   Talk It Done sends nothing to its author and has no statistics.
 

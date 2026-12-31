@@ -1,0 +1,14 @@
+/* The field below the page (typing.js), in the colours of the one who is there: Just Rachel's evening blue, or white lines on black */
+#type{--fg:#fff6e4;--soft:#c9c6e2;--bg:#0d1230;--in:#1a2048;--edge:#5a62a4;--warn:#ffb21a;--ink:#17130a;--bad:#ffb4a4;box-sizing:border-box;height:236px;padding:12px 22px 10px;display:grid;grid-template:58px 96px 40px/minmax(0,1fr) 148px;gap:9px 14px;background:var(--bg);color:var(--fg);font:19px/27px Roboto,"Segoe UI",system-ui,sans-serif}
+#type.line{--fg:#fff;--soft:#bdbdbd;--bg:#000;--in:#000;--edge:#fff;--warn:#ffa43a;--bad:#ff917f}
+#type[hidden]{display:none}#type *{box-sizing:border-box}
+#type .st{overflow-y:auto;overflow-wrap:anywhere;white-space:pre-wrap;padding:2px 0;scrollbar-width:thin}#type .st.bad{color:var(--bad)}#type .st.ask{color:var(--warn);font-weight:600}
+#type .yn{display:flex;gap:10px;align-items:center}
+#type button{flex:1;height:50px;padding:0 6px;font:600 19px/24px Roboto,"Segoe UI",system-ui,sans-serif;color:var(--fg);background:none;border:2px solid var(--edge);border-radius:14px;cursor:pointer}
+#type button[hidden]{display:none}#type button.go,#type button.yes{background:var(--warn);border-color:var(--warn);color:var(--ink)}#type button.go{height:100%;font-size:23px}#type button:disabled{opacity:.4;cursor:default}
+#type textarea{width:100%;height:96px;padding:8px 14px;resize:none;font:inherit;color:var(--fg);background:var(--in);border:2px solid var(--edge);border-radius:14px;caret-color:var(--warn);scrollbar-width:thin}
+#type textarea::placeholder{color:var(--soft);opacity:1}#type textarea:read-only{opacity:.65}
+#type.line textarea,#type.line button{border-radius:16px 13px 18px 12px/13px 17px 12px 18px;border-width:3px}
+#type :focus-visible{outline:3px solid var(--warn);outline-offset:2px}
+#type .md{grid-column:1/-1;font-size:15px;line-height:20px;color:var(--soft);overflow:hidden}
+@media(max-width:560px){#type{grid-template-columns:minmax(0,1fr) 104px;padding:12px 12px 10px}#type .st{font-size:17px;line-height:22px}#type .md{font-size:13px;line-height:18px}}

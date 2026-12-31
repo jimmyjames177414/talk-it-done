@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createClaude, tooOld } from '../service/src/claude.mjs';
 import { createSessions } from '../service/src/sessions.mjs';
+import { MODES, typingOf } from '../service/src/typing.mjs';
 import { reads } from './reads.mjs';
 import { CONFIG, HA_LOGIN, HA_UNITS, HEADSET_STATE, HEADSET_UNIT, SCREEN, SCREEN_UNIT, SHOW, SPEECH_UNITS, STATE, UNIT, browserOf, brokerUrl, checkClaude, checkInbound, checkNode, checkSessions, checkTool, connected, fail, hookProblem, logins, parse, pass, readSettings, script, settingsOf, systemctl, tilde, toClipboard, unitFile, wait } from './lib.mjs';
 
@@ -63,7 +64,7 @@ function headsetChecks() {
   return [pass(`the headset service runs: ${why}`)];
 }
 
-function serviceChecks(url, inBrowser) {
+function serviceChecks(url, page) {
   const r = systemctl('show', UNIT, '-p', 'LoadState,ActiveState,SubState,NRestarts,ExecMainStatus,ActiveEnterTimestampMonotonic');
   const s = Object.fromEntries(r.out.split('\n').map(l => l.split(/=(.*)/s).slice(0, 2))), restarts = Number(s.NRestarts) || 0;
   const up = Number(process.hrtime.bigint() / 1000n) / 1e6 - Number(s.ActiveEnterTimestampMonotonic) / 1e6;       // both count from boot
@@ -71,12 +72,12 @@ function serviceChecks(url, inBrowser) {
   if (!r.ok) return [fail('the systemd user manager does not answer', 'systemctl --user status says why'), later];
   if (s.LoadState !== 'loaded') return [fail('the service is not installed', script('install')), later];
   if (s.SubState === 'auto-restart' || (s.ActiveState === 'active' && restarts && up < 60)) return [fail(`the service keeps restarting, ${restarts} times so far`, JOURNAL), later];
-  if (s.ActiveState !== 'active') return [!url && !inBrowser ? wait('the service is not started: it needs the broker address') : s.ExecMainStatus === '78' ? fail('the service refused its config', JOURNAL) : fail(`the service is ${s.ActiveState}`, `systemctl --user restart talk-it-done, and ${JOURNAL}`), later];
+  if (s.ActiveState !== 'active') return [!url && !page ? wait('the service is not started: it needs the broker address') : s.ExecMainStatus === '78' ? fail('the service refused its config', JOURNAL) : fail(`the service is ${s.ActiveState}`, `systemctl --user restart talk-it-done, and ${JOURNAL}`), later];
   const running = pass(`the service is running${restarts ? `, after ${restarts} restarts` : ''}`);
 
   const st = readJSON(join(STATE, 'status.json')), age = Math.round((Date.now() - st?.at) / 1000);
   if (!(age < 20)) return [running, up < 15 ? wait('the service has only just started: run this again in a moment') : fail(st ? `the service last reported ${age} seconds ago` : 'the service does not report', JOURNAL)];
-  if (!url) return [running, wait('no voice yet: there is no broker, so the page in the browser only shows your sessions')];
+  if (!url) return [running, wait('no voice yet: there is no broker'), pass(typingOf(page) ? `the page in the browser can be typed on: ${MODES[typingOf(page).mode]}` : 'the page in the browser only shows your sessions: typing is off')];
   if (!st.broker) return [running, fail('the service is not logged in to the broker', `Check the talkitdone login (${script('doctor')} --copy-password) and the broker's access list. ${JOURNAL}`), wait('Home Assistant: the broker login comes first')];
   const before = readJSON(join(STATE, 'state.json'))?.lastControl;      // has it ever been heard? Then its silence is a fault
   return [running, pass('logged in to the broker'), st.homeAssistant ? pass(`Home Assistant is connected: voice is ${st.voice ? 'on' : 'off'}, ${st.mode} mode`)
@@ -113,9 +114,9 @@ async function main() {
   if (asked.length) return copy(asked[0]);
 
   const { url, checks } = configChecks(), hooks = hookChecks(), page = readJSON(SCREEN)?.browser, [broker, show, browser] = await Promise.all([brokerCheck(url), showCheck(), browserChecks(page)]);
-  const all = [checkNode(), checkClaude(), checkTool('python3'), checkTool('tmux'), ...checks, ...homeChecks(), ...show, ...browser, ...headsetChecks(), broker, ...serviceChecks(url, !!page), ...checkSessions(createSessions()), ...hooks.checks, ...logins().map(checkInbound).filter(Boolean)];
+  const all = [checkNode(), checkClaude(), checkTool('python3'), checkTool('tmux'), ...checks, ...homeChecks(), ...show, ...browser, ...headsetChecks(), broker, ...serviceChecks(url, page), ...checkSessions(createSessions()), ...hooks.checks, ...logins().map(checkInbound).filter(Boolean)];
   for (const c of all) console.log(`${c.state}  ${c.text}${c.fix ? `\n      ${c.fix}` : ''}`);
-  const looks = page && !url && !existsSync(SHOW), lacks = r => !r.needed ? 'not set' : looks && r.voice ? 'not set up, needed for voice' : 'MISSING';      // looks: only the page in the browser is wanted so far
+  const looks = page && !url && !existsSync(SHOW), lacks = r => !r.needed ? 'not set' : looks && r.voice && !(r.typing && typingOf(page)) ? 'not set up, needed for voice' : 'MISSING';      // looks: only the page in the browser is wanted so far
   console.log(`\nWhat it reads (docs/what-it-needs.md)\n${reads().map(r => `  ${r.there === true ? 'there  ' : lacks(r)}  ${r.data}: ${r.there === true ? r.says : r.without}`).join('\n')}`);
   console.log(`\nRunning sessions\n${sessionTable(hooks.without).join('\n')}`);
   const bad = all.filter(c => c.state === 'FAIL').length, open = all.filter(c => c.state === 'WAIT').length;

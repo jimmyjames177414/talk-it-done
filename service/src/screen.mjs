@@ -11,6 +11,7 @@ import { basename, dirname, join } from 'node:path';
 import { createAgents } from './agents.mjs';
 import { ASSISTANTS, CHOICE, COATED, COATS, choose, chosen, coatOf, known, pickCoat, picked } from './assistants.mjs';
 import { createBrowser, homeFilms } from './browser.mjs';
+import { seal } from './envelope.mjs';
 import { linePage } from './line-page.mjs';
 import { PAUSES } from './media.mjs';
 import { createMoments, createPassing } from './moments.mjs';
@@ -18,6 +19,7 @@ import { clock, readNumbers } from './my-day.mjs';
 import { ANSWERS, COW, LIGHTS, LINE, SCENES, cowFilms, films, lasts } from './scenes.mjs';
 import { createSessions } from './sessions.mjs';
 import { CONFIG as DESK, clockHour, readSettings } from './settings.mjs';
+import { CHANNEL, typingOf, wish } from './typing.mjs';
 import { FILMS, SHELF, shelf } from './videos.mjs';
 
 export const CONFIG = process.env.TALK_IT_DONE_SCREEN_CONFIG || join(homedir(), '.config/talk-it-done/screen.json');
@@ -45,8 +47,21 @@ const ORDER = JSON.parse(/\bPAGES=(\[[^\]]*\])/.exec(readFileSync(join(SHOW, 'ma
 const showPage = (file, scenes) => readFileSync(join(SHOW, file), 'utf8').replace(/\{\{((?!assistants|wake|hours)[\w/-]+)\}\}/g, (_, f) => f === 'acts' && !scenes ? '' : f === 'machine' ? `${inScript('agents.js')}\n${inScript('machine.js')}\n${inScript('hold.js')}` : ['player', 'acts', 'round', 'loops', 'herd', 'clock'].includes(f) ? inScript(`${f}.js`) : picture(f));
 // Loaded once, with the first numbers in it. After that the PC only calls its functions, so nothing flashes. It says itself whose page it is
 const own = readSettings(), word = w => w.replace(/(^|[ -])\p{L}/gu, l => l.toUpperCase());      // the wake word as it stands on the screen: letters only, see settings.mjs
-// voice: false when nothing can hear or be sent, and then the page neither offers nor says it
-export const page = (v, scenes = true, assistant = 'rachel', voice = true) => (assistant === 'line' ? linePage(scenes) : showPage(ASSISTANTS.find(a => a.id === assistant)?.page || 'show.html', scenes))
+// voice: false when nothing can hear, and then the page neither offers nor says it.
+// typing: the page is in a browser and can be typed on. The field for it stands below the page, in show/typing.js. It has to know which session is open in full, and to open it again after a new
+// start; and the page does not go home by itself while somebody types. Put in here, so that the page of a Show stays as it is. One that does not fit exactly once stops the build
+const TYPE = {
+  rachel: [["back=setTimeout(function(){if($('v')||", "back=setTimeout(function(){if(window.typing||$('v')||"],
+    ["window.openPage=function(p){", "window.oneOpen=function(id){if(id){if(!find(id))return'';if(settled!==SES)openPage('sessions');one=id;piece=0;drawOne()}return settled===SES&&!setOn?one:''};\nwindow.openPage=function(p){"]],
+  line: [['function home_(){if(', 'function home_(){if(window.typing||'],
+    ["window.openPage=p=>{", "window.oneOpen=id=>{if(id){if(!board||!board.sessions.some(s=>s.id===id))return'';if(at!==SES)openPage('sessions');one=id;more=false;piece=0;cameUp=now();change('sessions')}return at===SES&&over!=='settings'?one:''};\nwindow.openPage=p=>{"]],
+};
+const LOOKS = [['No voice yet, so you can only look', 'No voice yet, but you can type'], ['Working on what you said', 'Working on what you asked']];
+export function typable(html, assistant) {
+  for (const [a, b] of [...TYPE[assistant === 'line' ? 'line' : 'rachel'], ...LOOKS]) { if (html.split(a).length !== 2) throw new Error(`the page has changed: not exactly one "${a.slice(0, 40)}"`); html = html.replace(a, () => b); }
+  return html;
+}
+export const page = (v, scenes = true, assistant = 'rachel', voice = true, typing = false) => (typing ? h => typable(h, assistant) : h => h)((assistant === 'line' ? linePage(scenes) : showPage(ASSISTANTS.find(a => a.id === assistant)?.page || 'show.html', scenes)))
   .replaceAll('{{voice}}', () => String(voice)).replaceAll('{{wake}}', () => word(own.wakeWord)).replaceAll('{{tap}}', () => PAUSES ? 'pause the video' : 'stop listening').replaceAll('{{hours}}', () => text([Math.floor(clockHour(own.hours.from)), Math.ceil(clockHour(own.hours.to))])).replaceAll('{{assistants}}', () => text({ now: assistant, all: ASSISTANTS.map(({ id, name }) => ({ id, name })) }))
   .replace(/<\/body>(?![^]*<\/body>)/, () => `<script>window.assistant=${text(assistant)};numbers(${text(v)})</script></body>`);
 
@@ -118,7 +133,7 @@ export function createScreen({ config, now = Date.now, log = console.log, dir = 
   const HERE = "typeof mood==='function'&&", open = () => film !== 'gone', busy = () => open() || talkUntil > now();
 
   const onePage = job => { const mine = paging.then(job); paging = mine.catch(() => {}); return mine; };       // the daily page and another assistant's never go over together
-  const upload = (id, html = page(all, config.scenes, id, config.voice)) => deliver('/api/files/upload?root=app&path=talk-it-done.html', html, 'text/html');
+  const upload = (id, html = page(all, config.scenes, id, config.voice, !!config.typing)) => deliver('/api/files/upload?root=app&path=talk-it-done.html', html, 'text/html');
   const load = () => deliver(...command('loadUrl', { url: SHOWN }));
   // -> true when the screen has these numbers. The page itself goes over at the start, when it is gone, and once a day
   const send = v => onePage(async () => {
@@ -130,7 +145,7 @@ export function createScreen({ config, now = Date.now, log = console.log, dir = 
       loadedAt = 0;                                  // a send that fails halfway leaves the screen in an unknown state
       let id = chosen(choice), html;
       // The line's page is put together from an engine made elsewhere. When that fails the Show does not stay empty
-      try { html = page(all, config.scenes, id, config.voice); } catch (err) { log(`the page of the chosen assistant cannot be made, the first one stays: ${err.message}`); choose(id = ASSISTANTS[0].id, choice); html = page(all, config.scenes, id, config.voice); }
+      try { html = page(all, config.scenes, id, config.voice, !!config.typing); } catch (err) { log(`the page of the chosen assistant cannot be made, the first one stays: ${err.message}`); choose(id = ASSISTANTS[0].id, choice); html = page(all, config.scenes, id, config.voice, !!config.typing); }
       await upload(id, html); await load(); who = id;
     } catch (err) { say(err.message, err.message); return false; }
     loadedAt = t;
@@ -324,8 +339,8 @@ export function createScreen({ config, now = Date.now, log = console.log, dir = 
 }
 
 // --- run ---
-// For main.mjs too: is the page in a browser on this PC? And is there a broker, without which nobody can speak?
-export const inBrowser = () => { try { return !!parse(readFileSync(CONFIG, 'utf8'))?.browser; } catch { return false; } };
+// For main.mjs too: the page in a browser on this PC, its port, key and mode, or null. And is there a broker, without which nobody can speak?
+export const browserNow = () => { try { return parse(readFileSync(CONFIG, 'utf8'))?.browser || null; } catch { return null; } };
 const hasVoice = () => { try { return !!parse(readFileSync(DESK, 'utf8'))?.mqtt?.url; } catch { return false; } };
 function readConfig() {
   const fail = m => { console.error(m); process.exit(78); };   // 78 = bad config, as in main.mjs
@@ -343,7 +358,7 @@ function readConfig() {
   if (!b && (!c.password || typeof c.password !== 'string')) fail('screen.json needs the password of the screen');
   const everyMinutes = c.everyMinutes ?? 5;
   if (!(everyMinutes >= 1 && everyMinutes <= 60)) fail('screen.json: everyMinutes is a number from 1 to 60');
-  return { ...(b ? { browser: b, voice: hasVoice() } : { url: c.url, password: c.password }), everyMinutes, scenes: c.scenes !== false };
+  return { ...(b ? { browser: b, voice: hasVoice(), typing: typingOf(b) } : { url: c.url, password: c.password }), everyMinutes, scenes: c.scenes !== false };
 }
 // May there be sound now? Voice on is the hours the user set in Home Assistant, and its off switch
 const status = () => { try { const s = parse(readFileSync(join(STATE, 'status.json'), 'utf8')); return Date.now() - s.at < 20_000 ? s : null; } catch { return null; } };
@@ -355,14 +370,21 @@ async function main([mode, file]) {
   const config = readConfig(); let pollNow = () => {};
   if (mode && config.browser) { console.error('--once is for a Show: the page in the browser is kept up to date by itself'); process.exit(2); }
   // Its errors name the port at most
-  const browser = config.browser && await createBrowser({ ...config.browser, away: AWAY, opened: () => pollNow() }).catch(err => { console.error(err.code === 'EADDRINUSE' ? `port ${config.browser.port} is taken: scripts/screen --port takes another one` : `the page cannot be served: ${err.code || err.name}`); process.exit(1); });
+  // What is tapped and typed goes to main.mjs as a file, sealed when there is a key. One that nobody took is not left lying there, and is too old by then
+  let count = 0; const hand = list => { const file = at(`${TAP}${Date.now()}-${++count}.json`), b = { at: Date.now(), taps: list }; whole(file, config.browser ? seal(config.browser.key, CHANNEL, b) : JSON.stringify(b)); return file; };
+  const typed = config.typing && (d => {
+    const w = wish(d); if (!w) return 'That was not a request that can be sent. Nothing was sent.';
+    if (!status()) return 'The program that talks to your sessions does not run, so nothing was sent. scripts/doctor says why.';
+    const file = hand([w]); setTimeout(() => rmSync(file, { force: true }), 12_000).unref(); return '';
+  });
+  const browser = config.browser && await createBrowser({ port: config.browser.port, key: config.browser.key, typed, away: AWAY, opened: () => pollNow() }).catch(err => { console.error(err.code === 'EADDRINUSE' ? `port ${config.browser.port} is taken: scripts/screen --port takes another one` : `the page cannot be served: ${err.code || err.name}`); process.exit(1); });
   const screen = createScreen({ config, agents: createAgents(), app: browser?.post, ...(browser && { herd: homeFilms }) });
   if (mode) process.exit(await screen.send(numbersNow()) ? 0 : 1);
   console.log(`screen started, every ${config.everyMinutes} minutes`);
   mkdirSync(SCREEN_DIR, { recursive: true, mode: 0o700 }); for (const f of [PLAYING, SPOKEN, TURNS]) rmSync(f, { force: true });          // the user's words of before do not stay lying there
   for (const f of readdirSync(SCREEN_DIR)) if (f.startsWith(TAP)) rmSync(at(f), { force: true });          // too old by now
   const wait = ms => new Promise(r => setTimeout(r, ms)), log = console.log, queued = new Set();
-  let ears = false, listens = false, dark = 0, soon = false, wake = () => {}, count = 0, noted = 'gone', turn = Promise.resolve();
+  let ears = false, listens = false, dark = 0, soon = false, wake = () => {}, noted = 'gone', turn = Promise.resolve();
   const look = createMoments(), pass = createPassing(Math.random, [clockHour(own.hours.from), clockHour(own.hours.to)]);
   let v = null, played = 0;
   // -> how many ms it takes, 0 when it does not play
@@ -409,7 +431,7 @@ async function main([mode, file]) {
     for (;;) {
       soon = false;
       const p = await screen.poll(), was = noted;
-      if (p?.taps.length) whole(at(`${TAP}${Date.now()}-${++count}.json`), JSON.stringify({ at: Date.now(), taps: p.taps }));
+      if (p?.taps.length) hand(p.taps);
       if (screen.film() !== was) { note(); if (was === 'gone') rmSync(NEW, { force: true }); }       // the user found it themselves
       if (p && ears) { ears = false; if (screen.film() === 'gone') rmSync(PLAYING, { force: true }); }      // it was over before the user spoke: the user's request counts
       if (p?.auto && silenced()) await screen.steer('stop').catch(() => {});

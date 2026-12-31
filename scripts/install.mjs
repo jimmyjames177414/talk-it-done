@@ -98,7 +98,7 @@ async function main() {
   say(dry ? '\nNext: run the same command without --dry-run.' : c.mqtt.url ? `\nNext: run ${script('doctor')}. It says what still needs doing, on this PC and in Home Assistant.`
     : `\n${browser ? 'There is no voice yet: that needs' : 'The service is not started yet: it needs'} a Mosquitto broker beside Home Assistant.
 Next, one of these:
-${browser ? '' : `  Only look, no voice:    ${script('screen')} shows your sessions in a browser on this PC\n`}  No Home Assistant yet:  ${script('home-assistant')} runs both on this PC, and starts the service
+${browser ? '' : `  Look and type, no voice: ${script('screen')} shows your sessions in a browser on this PC\n`}  No Home Assistant yet:  ${script('home-assistant')} runs both on this PC, and starts the service
   You have one:           give its broker a login named ${c.mqtt.username} (${script('doctor')} --copy-password puts the password on your clipboard),
                           then ${script('install')} --broker mqtt://<address of Home Assistant>:1883`);
 }

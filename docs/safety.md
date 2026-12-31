@@ -1,6 +1,7 @@
 # Safety
 
-What a session may do after a spoken request depends on the mode you choose in Home Assistant: the table is in the [README](../README.md#safety).
+What a session may do after a request depends on the mode you choose: the table is in the [README](../README.md#safety). Home Assistant holds the mode. Without Home Assistant the terminal does,
+for [what you type on the page in the browser](browser.md#type-to-a-session).
 
 ## What waits for a yes
 
@@ -9,11 +10,23 @@ What a session may do after a spoken request depends on the mode you choose in H
   script with a harmless name, and a file that is overwritten get through, and there only Claude's own question stands before it. Messages between your own Claude sessions count as work, not as writing to a person.
 - **A yes does not prove who spoke.** Anybody who is heard can say it. In "Acts without a yes" whatever is heard can run commands, also a guest or the television.
 - **The Voice switch** in Home Assistant turns everything off, also in the middle of a task: that session may only read from then on.
-- Once you spoke to a session it stays guarded until you type in it at the PC. If the guard cannot run, every tool call there is blocked.
+- Once you spoke to a session, or typed to it on the page, it stays guarded until you type in its terminal. If the guard cannot run, every tool call there is blocked.
 - Talk It Done never starts or reopens a session with permissions switched off, and never tries to get round Claude Code's own setting for messages from other sessions.
 - The guard needs Claude Code 2.1.295 or later: from then on a hook can say that a tool call is blocked when the hook itself fails or hangs
   ([onFailure](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails)). `scripts/install` and `scripts/doctor` check it, and a session that still runs an older one
   gets no requests.
+
+## What you type on the page in the browser
+
+- It goes the way of a spoken request: through the same guard, in the same modes, with the same three things that wait for a yes. The guard holds from the first tool call until you type in the
+  terminal of that session. The page is not that terminal.
+- **Without Home Assistant the mode is "Conversation only"** until you choose another one in a terminal: `scripts/screen --mode supervised` or `--mode act`. The page shows the mode and cannot change it.
+  A mode that is not known counts as "Conversation only". With Home Assistant its mode and its Voice switch hold for typing too.
+- **A yes is a click** on the button under the question, on this page. A typed "yes" does not count.
+- `scripts/screen --typing off` and `scripts/screen --remove` end it, also in the middle of a task: a session that works on a typed request may only read from then on.
+- Only the page itself can send: it needs its key, and only the tab that has the page now is heard. What other web pages and other tabs send is refused. A program that runs as you can read that
+  key, as it can read all your files: this is no wall against it.
+- What you type goes to the session as text and never into a shell. It has 4000 characters at most, control signs are taken out, and no log has it.
 
 ## What stays on your PC, and what goes out
 
