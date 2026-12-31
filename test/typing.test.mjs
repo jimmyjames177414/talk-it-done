@@ -40,7 +40,7 @@ test('on only when it says so, and a mode that is not known is Conversation only
 test('the page of a Show has nothing of it: the one that is typed on is the same page with a few words changed', () => {
   for (const { id } of ASSISTANTS) {
     const show = page({}, true, id), typed = page({}, true, id, true, true); assert.doesNotMatch(show, /oneOpen|window\.typing|textarea/i); assert.match(typed, /window\.oneOpen=/);
-    const back = typed.replace(/window\.oneOpen=.*\n/, '').replace('window.typing||', '').replace('No voice yet, but you can type', 'No voice yet, so you can only look').replace('Working on what you asked', 'Working on what you said'); assert.equal(back, show, id);
+    const back = typed.replace(/window\.oneOpen=.*\n/, '').replace('window.typing||', '').replace('Below you can type or talk', 'No voice yet, so you can only look').replace('Working on what you asked', 'Working on what you said'); assert.equal(back, show, id);
   }
 });
 

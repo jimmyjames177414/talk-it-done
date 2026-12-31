@@ -18,6 +18,6 @@ export async function speakers({ words = () => 'What is left?', seconds = () => 
       }
     });
   });
-  await new Promise(r => s.listen(port, '127.0.0.1', r));
+  await new Promise(r => s.listen(port, '127.0.0.1', r)); s.unref();
   return { port: s.address().port, heard, said, cut: () => cut, close: () => { for (const c of ends) c.destroy(); return new Promise(r => s.close(r)); } };
 }

@@ -57,7 +57,7 @@ const TYPE = {
   line: [['function home_(){if(', 'function home_(){if(window.typing||'],
     ["window.openPage=p=>{", "window.oneOpen=id=>{if(id){if(!board||!board.sessions.some(s=>s.id===id))return'';if(at!==SES)openPage('sessions');one=id;more=false;piece=0;cameUp=now();change('sessions')}return at===SES&&over!=='settings'?one:''};\nwindow.openPage=p=>{"]],
 };
-const LOOKS = [['No voice yet, so you can only look', 'No voice yet, but you can type'], ['Working on what you said', 'Working on what you asked']];
+const LOOKS = [['No voice yet, so you can only look', 'Below you can type or talk'], ['Working on what you said', 'Working on what you asked']];
 export function typable(html, assistant) {
   for (const [a, b] of [...TYPE[assistant === 'line' ? 'line' : 'rachel'], ...LOOKS]) { if (html.split(a).length !== 2) throw new Error(`the page has changed: not exactly one "${a.slice(0, 40)}"`); html = html.replace(a, () => b); }
   return html;

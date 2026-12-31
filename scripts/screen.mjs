@@ -1,7 +1,7 @@
-// The page of the Echo Show in a browser on this PC, with your own sessions, live. It needs scripts/install, and no Home Assistant and no Echo.
+// The page of the Echo Show in a browser on this PC, with your own sessions, live. You can type to them there, and after scripts/speech talk to them. It needs scripts/install, and no Home Assistant and no Echo.
 //   scripts/screen                 sets it up, and prints an address to open once, within 15 minutes. Run it again for another one
 //   scripts/screen --port 4600     at another port than 4546
-//   scripts/screen --typing off    nothing can be typed to a session there any more. --typing on brings it back, and switches it on where Home Assistant is set up
+//   scripts/screen --typing off    nothing can be typed or said to a session there any more. --typing on brings it back, and switches it on where Home Assistant is set up
 //   scripts/screen --mode MODE     what a typed request may do, without Home Assistant: conversation (it only reads and answers), supervised (it asks in the session's terminal) or act
 //   scripts/screen --remove        takes it away again, and gives the page back to an Echo Show that had it
 import { randomBytes } from 'node:crypto';
@@ -11,13 +11,16 @@ import { parseArgs } from 'node:util';
 import { CODE, CODE_MS, hash } from '../service/src/browser.mjs';
 import { createClaude } from '../service/src/claude.mjs';
 import { MODES, typingOf } from '../service/src/typing.mjs';
-import { CONFIG, SCREEN, SCREEN_UNIT, STATE, UNIT, UNIT_FILE, browserOf, dropBrowser, parse, portOpen, screenUnit, script, systemctl, unitFile, writeAtomic } from './lib.mjs';
+import { CONFIG, SCREEN, SCREEN_UNIT, SPEECH_UNITS, STATE, UNIT, UNIT_FILE, browserOf, dropBrowser, parse, portOpen, screenUnit, script, systemctl, unitFile, writeAtomic } from './lib.mjs';
 
 const done = text => console.log(`Done: ${text}`), read = f => existsSync(f) ? parse(readFileSync(f, 'utf8'), f) : null;
 const ctl = (...args) => { const r = systemctl(...args); if (!r.ok) throw new Error(`systemctl --user ${args.join(' ')} failed:\n${r.err}`); };
 
 // What a request typed there may do, said each time it is set up
 const says = (t, home) => !t ? `Typing is off${home ? '. With Home Assistant the mode on its dashboard would hold for it, and that may be one that acts' : ': the page only shows'}. ${script('screen')} --typing on changes that.` : `You can type to a session there: click one, and type below it. ${home ? 'The mode is the one on the dashboard of Home Assistant, and Voice has to be on.' : `Mode: ${MODES[t.mode]}. ${{ conversation: 'A session may read and answer, and change nothing.', supervised: 'A session may read. For everything else it asks in its terminal.', act: 'A session does what you type as if you had typed it in its terminal. The usual commands that delete, publish or write to a person wait for your Yes on the page. That is a net with holes: docs/safety.md.' }[t.mode]}\n${t.mode === 'act' ? '' : 'That holds until you type something in the terminal of that session, also for a job it still has to finish. '}Another mode: ${script('screen')} --mode ${Object.keys(MODES).filter(m => m !== t.mode).join(' or ')}.`} No typing at all: ${script('screen')} --typing off`;
+
+// The button to talk goes the same way as the field, and needs the two speech programs
+const talks = () => `\n${SPEECH_UNITS.every(u => existsSync(unitFile(u))) ? 'You can talk there too: hold the button below the page.' : `To talk there too: ${script('speech')}`}`;
 
 async function setUp({ port: wish, mode, typing }) {
   if (!read(CONFIG)?.secret || !existsSync(UNIT_FILE)) throw new Error(`Talk It Done is not on this PC yet: run ${script('install')} first`);
@@ -45,7 +48,7 @@ Open this in a browser on this PC, within 15 minutes. It works once:
 
   http://127.0.0.1:${port}/#code=${code}
 
-This browser then keeps the key, and the next time http://127.0.0.1:${port} is enough. For another browser, or when the code is used up: run this again.\n\n${says(typingOf(browser, home), home)}${home ? '' : '\nNothing hears you there. For that: Home Assistant, in the README.'}`);
+This browser then keeps the key, and the next time http://127.0.0.1:${port} is enough. For another browser, or when the code is used up: run this again.\n\n${says(typingOf(browser, home), home)}${typingOf(browser, home) ? talks() : ''}`);
 }
 
 const { values: opt } = parseArgs({ options: { port: { type: 'string' }, remove: { type: 'boolean', default: false }, mode: { type: 'string' }, typing: { type: 'string' } } });

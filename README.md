@@ -1,7 +1,7 @@
 <h1 align="center">Talk It Done</h1>
 <p align="center"><b>Talk to the Claude Code sessions on your PC from anywhere in the house, and hear them answer.</b></p>
 <p align="center"><img src="docs/pictures/hero.gif" width="760" alt="The page of the Echo Show: Just Rachel with a highland cow and her calf in a pasture, and the numbers of the day over it. Somebody asks: Computer, what is left on the website? Rachel listens, the request runs along a line to the session, and she speaks the answer: two things, the contact page, and a last look at the menu on a phone."></p>
-<p align="center"><b>Runs on Linux or WSL 2. Best with an older Echo Show that you unlock yourself; the demo needs none.</b></p>
+<p align="center"><b>Runs on Linux or WSL 2. A PC with a microphone is enough. Best with an older Echo Show that you unlock yourself.</b></p>
 <p align="center"><sub>This is the demo, with made-up sessions. <code>scripts/demo</code> plays it in your own browser: it needs Node and nothing else.</sub></p>
 
 You start a task at the desk and walk away. From the kitchen you ask how it is going, hand out the next task, and hear when it is done. What cannot be undone waits for your yes.
@@ -25,6 +25,10 @@ Everything in these pictures is made up. They are from the demo, except the five
 | | |
 |---|---|
 | <img src="docs/pictures/two-at-once.png" width="400" alt="Request 2 is being answered while request 1 is still worked on"> | <img src="docs/pictures/heard-too-late.png" width="400" alt="I heard this too late, so I did not send it. A button: Send it"> |
+
+**No Echo? Hold a button and speak.** The page in your browser hears you, and reads the answer out. Your sound stays on your PC.
+
+<img src="docs/pictures/talk-page.png" width="640" alt="The home page in a browser. Below it the button Hold to talk, and the answer: Website, two things are left, the contact page, and a last look at the menu on a phone.">
 
 **Your sessions, those that need you first.** A tap shows one in full: talk to it, have its last answer read out, stop it, or reopen a closed one.
 
@@ -83,12 +87,14 @@ flowchart LR
   svc -. "the page" .-> show
 ```
 
+Without an Echo it is shorter: the page in your browser takes the place of the first two boxes, and hands your sound to the same two speech programs on your PC ([docs/browser.md](docs/browser.md#talk-to-your-sessions)).
+
 Your PC opens every connection. No port on it is opened to the network, and nothing here can be reached from the internet. Home Assistant and Mosquitto can run on the same PC;
 one script puts both there.
 
 ## Set it up
 
-You can stop after any step and have something that works: the demo after step 1, your own sessions in a browser after step 2, and typing to them there, talking to them after step 6. The programs are free.
+You can stop after any step and have something that works: the demo after step 1, your own sessions in a browser after step 2, and typing to them there, talking to them in the browser after `scripts/speech`, and through an Echo after step 6. The programs are free.
 You need a Claude plan or an API key that Claude Code runs on, and what you say counts there like what you type.
 
 **What you need first.** For steps 1 and 2 the system, git, Node and Claude Code are enough.
@@ -130,6 +136,14 @@ It is the page of the demo with your sessions on it: what each does, what you as
 answer stands there. It begins in the mode **Conversation only**, so a session may read and answer, and change nothing until you type in its own terminal again. `scripts/screen --mode` picks another one, `scripts/screen --typing off`
 ends the typing. A session that was open before the install takes nothing until you typed in its terminal once. Only this PC can open the page, and that address works once: [docs/browser.md](docs/browser.md).
 
+**Talk to them there.** This needs a microphone and nothing else, no Home Assistant and no graphics card:
+
+```bash
+scripts/speech                   # speech to text and a voice, about 1.5 GB, up to 20 minutes
+```
+
+Hold the button **Hold to talk** below the page, say "What sessions are running?", and let go: [docs/browser.md](docs/browser.md#talk-to-your-sessions). That may be all you want. The next steps are for an Echo, a phone or a headset.
+
 **3. Home Assistant.** You have none:
 
 ```bash
@@ -148,7 +162,7 @@ What you type goes the same way as what you say later, through the same guard. M
 
 It begins in the mode **Conversation only**: a session may read and answer, and change nothing. Choose another one on the dashboard when you trust it: [Safety](#safety).
 
-**5. Speech, for an Echo Show or a headset.** Both programs run on this PC.
+**5. Speech, for an Echo Show or a headset.** Both programs run on this PC. When you ran this in step 2 already, run it again now: it tells Home Assistant about them.
 
 ```bash
 scripts/speech                   # about 1.5 GB, up to 20 minutes the first time
@@ -202,7 +216,7 @@ It needs a Show that runs other software in place of Alexa. Four older models ca
 
 Keep a Show off Wi-Fi until it is unlocked: Amazon closes these ways in with updates. How to tell the models apart, what can go wrong, and the source of each line: [docs/which-show.md](docs/which-show.md).
 
-**No Show?** A phone with the Home Assistant app, an Echo that still runs Alexa, a Bluetooth headset (WSL only), or typing will do. The page of the Show is then in a browser on this PC: [docs/browser.md](docs/browser.md).
+**No Show?** [Hold a button in the browser](docs/browser.md#talk-to-your-sessions) and speak. A phone with the Home Assistant app, an Echo that still runs Alexa, a Bluetooth headset (WSL only), or typing will do too.
 
 ## What you can say
 
@@ -255,9 +269,9 @@ Rachel and the family are ours, shown as an example. Put in your own.
   usual commands for the three, not every one, and it takes overwriting a file for ordinary work. There only Claude's own question stands before it: [docs/safety.md](docs/safety.md#what-waits-for-a-yes).
 - **A yes does not prove who spoke.** In "Acts without a yes" whatever is heard can run commands, also a guest or the television.
 - **The Voice switch** in Home Assistant turns everything off, also in the middle of a task.
-- **What you type on the page in the browser** goes by the same rules, through the same guard. A yes there is a click on the button, and a typed one does not count.
+- **What you type or say on the page in the browser** goes by the same rules, through the same guard. A yes there is a click on the button, and a typed or spoken one does not count.
   `scripts/screen --typing off` ends it, also in the middle of a task.
-- **What goes out:** your requests and the files a session reads go to Anthropic, as with everything you type into Claude Code. Your voice stays on this PC with an Echo Show or a headset.
+- **What goes out:** your requests and the files a session reads go to Anthropic, as with everything you type into Claude Code. Your voice stays on this PC with an Echo Show, a headset or the page in the browser.
   Talk It Done sends nothing to its author and has no statistics.
 
 The whole of it, and what it does not protect: [docs/safety.md](docs/safety.md).
@@ -267,8 +281,8 @@ The whole of it, and what it does not protect: [docs/safety.md](docs/safety.md).
 - **The way into a session is not documented by Anthropic and may change with any update of Claude Code.** Then requests stop arriving, and it says so. The guard is a documented
   hook and does not depend on it.
 - **English only**, both what it understands and what it says.
-- One PC, one Echo Show. No Mac. The PC has to be awake.
-- **How well it is tested.** It grew at home, on one Echo Show 5 and one PC with WSL 2. This public copy was made from that. Its tests, its installer, its Home Assistant, typing in it and real, short
+- One PC, one Echo Show or one page in a browser. There is no wake word in the browser: you hold a button. No Mac. The PC has to be awake.
+- **How well it is tested.** It grew at home, on one Echo Show 5 and one PC with WSL 2. This public copy was made from that. Its tests, its installer, its Home Assistant, typing in it, talking in the browser with a made voice for a microphone, and real, short
   Claude Code sessions were run with it; its scripts for speech, the Show and the headset, the tap that pauses a video and the home with the cows only in a browser and against stand-ins. If a step fails for you, please open an issue.
 - A session outside tmux cannot be stopped by voice, and a closed one cannot be reopened.
 

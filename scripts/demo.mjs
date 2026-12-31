@@ -23,7 +23,7 @@ const files = new Map([...home.map(f => [`${COW.folder}/${f.name}.mp4`, f]), ...
 const shows = { today: coatOf('daily', now), home: home.map(({ name, size }) => ({ name, size })), acts: acts.map(({ name, seconds }) => ({ name, seconds, rank: SCENES[name].rank, late: SCENES[name].late, mood: SCENES[name].mood })) };
 const shown = numbers({ day, at: Date.now(), waiting: 0, use: { percent: 41, until: Date.now() + 3_600_000 } }, now);
 if (shown.nextMeeting === 'none left') shown.nextMeeting = clock(new Date((Math.ceil(now / 1_800_000) + 1) * 1_800_000));      // in the evening too there is something to see
-const pages = { '/': readFileSync(join(import.meta.dirname, 'demo.html'), 'utf8').replace(/\{\{(typing\.\w+)\}\}/g, (_, f) => readFileSync(join(import.meta.dirname, '../service/src/show', f), 'utf8').trim()).replace('{{numbers}}', () => JSON.stringify(shown)).replace('{{films}}', () => JSON.stringify(shows)).replace('{{assistants}}', () => JSON.stringify(ASSISTANTS.map(({ id, name }) => ({ id, name })))),
+const pages = { '/': readFileSync(join(import.meta.dirname, 'demo.html'), 'utf8').replace(/\{\{((?:typing|talk)\.\w+)\}\}/g, (_, f) => readFileSync(join(import.meta.dirname, '../service/src/show', f), 'utf8').trim()).replace('{{numbers}}', () => JSON.stringify(shown)).replace('{{films}}', () => JSON.stringify(shows)).replace('{{assistants}}', () => JSON.stringify(ASSISTANTS.map(({ id, name }) => ({ id, name })))),
   ...Object.fromEntries(ASSISTANTS.map(a => [`/${a.id}.html`, page({}, true, a.id, true, true)])) };      // as in a browser: it can be typed on
 if (opt.write) {
   mkdirSync(opt.write, { recursive: true }); for (const [p, html] of Object.entries(pages)) writeFileSync(join(opt.write, p === '/' ? 'demo.html' : p.slice(1)), html);

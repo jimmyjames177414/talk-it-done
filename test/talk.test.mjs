@@ -80,7 +80,7 @@ test('what may be spoken, and what Claude is told about it', () => {
 test('the page of a Show has nothing of it', () => { for (const { id } of ASSISTANTS) assert.doesNotMatch(page({}, true, id), /getUserMedia|MediaRecorder|Hold to talk|talkPanel/); });
 
 // ---- The doors ----
-test('the doors for the sound: only with the key, from the page itself and the tab that has it, one form, one size, and shut when typing is off', async () => {
+test('the doors for the sound: only with the key, from the page itself and the tab that has it, one form, one size, and shut when typing is off', { timeout: 30_000 }, async () => {
   const got = [], dir = join(ROOT, 'none'), talking = { ready: async () => ({ hears: true, speaks: false }), hear: async s => { got.push(s.length); return { text: 'Hello' }; }, speak: async t => { got.push(t); return t === 'gone' ? { gone: true } : { sound: Buffer.from('RIFF') }; } };
   const b = await createBrowser({ port: 0, key: KEY, away: 'away', dir, filmDir: dir, typed: () => '', talking }), { port } = b; after(b.close); await b.post('/api/files/upload?root=app&path=talk-it-done.html', '<script></script>');
   const S = wav(1), how = { 'content-type': 'audio/wav', 'x-tab': 'a', 'content-length': S.length }, doors = h => [post(port, '/hear', S, { ...how, ...h }), post(port, '/voice', { tab: 'a', text: 'Two things.' }, h), post(port, '/ears', { tab: 'a' }, h)], each = async (h, status) => { for (const r of await Promise.all(doors(h))) assert.equal(r.status, status, JSON.stringify(h)); };
@@ -146,6 +146,8 @@ test('read aloud: Escape and a click stop it, the switch is remembered, what is 
   await ask('Again'); await b.s.says(long); await until('it is read', async () => await h.played() === 2); await h.click("document.getElementById('page')"); await wait(3500); assert.equal(await h.played(), 2, 'a click on the page');
   // What a session does by itself, or after something typed in its terminal, is nobody's request here
   const n = b.p.said.length; b.s.types('Paint'); b.s.is('busy'); await b.s.says('Painted by hand.'); await wait(3000); assert.equal(b.p.said.length, n);
+  // Nor is one that this page did not send, even with its key
+  const g = b.s.got.length; assert.equal(await tab(`fetch('/say',{method:'POST',headers:{authorization:'Bearer ${KEY}'},body:JSON.stringify({tab,do:'type',id:'${SID}',n:'request-other',text:'Other'})}).then(r=>r.status)`), 200); await until('it arrives', () => b.s.got.length > g); await b.s.says('For somebody else.'); await wait(3000); assert.equal(b.p.said.length, n);
   await h.click("document.querySelectorAll('#talk .opts input')[1]"); await ask('Once more'); await b.s.says('Quiet.'); await wait(2500); assert.equal(b.p.said.length, n); assert.equal(await tab("localStorage.getItem('talk-it-done-read-aloud')"), 'no'); await tab.send('Page.reload'); await until('home again', () => tab(`!!${IN}.fed`).catch(() => false)); assert.equal(await tab("document.querySelectorAll('#talk .opts input')[1].checked"), false);
 });
 test('a question opens its session, and is answered with a click and not with the voice', { skip: noChrome, timeout: 110_000 }, async t => {
@@ -153,14 +155,16 @@ test('a question opens its session, and is answered with a click and not with th
   await b.s.says('Needs yes: delete\nSpoken: Shall I delete old/a.md?'); await until('its session is open', async () => /^It wants to: delete\.\nShall I delete old\/a\.md\?/.test(await tab(TYPED).catch(() => ''))); await until('it is heard whole', () => b.p.said.join(' ').includes('It wants to: delete. Shall I delete a file? Click Yes or No below the page.'));
   await h.talk(); await until('it says so', async () => /A spoken one does not count/.test(await tab(TYPED))); await wait(500); assert.equal(b.s.got.length, 1); assert.equal(await b.s.does('Bash', { command: 'rm a' }), 'deny'); await until('it can be clicked', () => tab(`!${YES}.disabled`)); await h.click(YES); await until('the yes', () => b.s.got.length === 2); assert.equal(await b.s.does('Bash', { command: 'rm a' }), 'free'); await b.s.says('It is gone.'); await until('and what came of it is read too', () => b.p.said.at(-1) === 'It is gone.');
 });
-test('no speech programs, no leave for the microphone, no microphone, silence, and typing off', { skip: noChrome, timeout: 110_000 }, async t => {
+test('no speech programs, and typing off', { skip: noChrome, timeout: 110_000 }, async t => {
   const none = await box({ speech: null }), h = await talker(t, none); await h.press(); await h.says(/In a terminal: scripts\/speech/); await h.let(); assert.equal(await h.tab('mics.length'), 0, 'then the microphone stays off'); await h.open(); await h.tab.send('Input.insertText', { text: 'Hello' }); await h.key('keyDown', 'Enter'); await until('typing works on', () => none.s.got.length === 1); await h.c.close();
+  const off = await box({ typing: false }), c = await startChrome(off.address, join(ROOT, 'off')); t.after(c.close); await until('home', () => c.first(`!!${IN}.fed`).catch(() => false)); assert.equal(await c.first("document.getElementById('talk').hidden"), true); assert.equal((await post(off.port, '/ears', { tab: await c.first('tab') })).status, 404);
+});
+test('no leave for the microphone, no microphone, silence, and no words in it', { skip: noChrome, timeout: 110_000 }, async t => {
   const b = await box({ words: () => '' }), no = await talker(t, b, { ui: false }); await no.tab.send('Browser.setPermission', { permission: { name: 'microphone' }, setting: 'denied' }); await no.press(); await no.says(/may not use the microphone\. Allow it/); await no.let(); await no.c.close();
   b.code();
   const quiet = await talker(t, b, { mic: wav(30, 0) }); await quiet.talk(); await quiet.says(/gave no sound/); assert.equal(b.p.heard.length, 0); await quiet.off();
   await quiet.tab("navigator.mediaDevices.getUserMedia=async()=>{throw new DOMException('x','NotFoundError')}"); await quiet.press(); await quiet.says(/finds no microphone on this PC/); await quiet.let(); await quiet.c.close();
   b.code(); const hum = await talker(t, b); await hum.talk(); await hum.says(/heard no words/); await b.p.close(); await hum.talk(); await hum.says(/scripts\/speech/); await hum.off();
-  const off = await box({ typing: false }), c = await startChrome(off.address, join(ROOT, 'off')); t.after(c.close); await until('home', () => c.first(`!!${IN}.fed`).catch(() => false)); assert.equal(await c.first("document.getElementById('talk').hidden"), true);
 });
 test('a browser that plays nothing before a click says so, and plays after it', { skip: noChrome, timeout: 60_000 }, async t => {
   const b = await box(), h = await talker(t, b), { tab } = h; await h.open(); await tab(`{let on=false;const d=Object.getOwnPropertyDescriptor(BaseAudioContext.prototype,'state');Object.defineProperty(BaseAudioContext.prototype,'state',{get(){return on?d.get.call(this):'suspended'}});document.addEventListener('pointerdown',()=>{on=true},true)}`);

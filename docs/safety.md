@@ -32,11 +32,23 @@ for [what you type on the page in the browser](browser.md#type-to-a-session).
   key, as it can read all your files: this is no wall against it.
 - What you type goes to the session as text and never into a shell. It has 4000 characters at most, control signs are taken out, and no log has it.
 
+## When you talk on the page
+
+- What you say there goes by all the rules above, and the session is told that it was spoken. **A spoken "yes" counts for nothing there**, whoever says it: a yes is a click. In "Acts without a yes" everything else that is heard while the
+  button is held can run commands.
+- **The microphone is open only while you hold the button**, or the space bar. It goes out when you let go, press Escape, leave the window, or after a minute.
+- **The sound goes from the browser to the speech program on this PC and nowhere else**, and lies in memory only: in no file on the disk and in no log. The words are in no log either. That holds for the programs as `scripts/speech` sets them up now; `scripts/doctor` says when yours are older. One exception, and only you can switch it on: `scripts/heard on` keeps the sound of
+  every request on this PC for a day, these too.
+- Both speech programs listen on 127.0.0.1, without a key: any program on this PC can ask them for words or for a voice.
+- The sound has the same door as what you type: the key, this PC's own address, and only the tab that has the page now. It takes one form of sound, a minute at most, one at a time, and 20 in a minute. The browser gives the microphone to this page alone, not to
+  the page inside it on which the answers stand.
+- An answer that is read out can be heard by whoever is in the room. Code, paths, links and likely secrets are taken out before, as for an Echo.
+
 ## What stays on your PC, and what goes out
 
 | | |
 |---|---|
-| Your voice | With an Echo Show or a headset it is turned into text on this PC. A phone does it itself or asks your Home Assistant, as you set it up |
+| Your voice | With an Echo Show, a headset or the page in the browser it is turned into text on this PC. A phone does it itself or asks your Home Assistant, as you set it up |
 | The words of your request, and the files a session reads | To Anthropic, as with everything you type into Claude Code |
 | An Echo that still runs Alexa | Your words and the spoken answers pass through Amazon |
 | The scripts | Download programs and models once, from GitHub, PyPI, npm, Hugging Face and your package manager |
