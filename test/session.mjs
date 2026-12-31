@@ -38,7 +38,7 @@ export async function pretendSession(home, { id = '11111111-0000-4000-8000-00000
     });
   });
   await new Promise(r => server.listen(sock, r));
-  return { id, got, outs, hook, is, status: () => status, named: next => { label = next; is(status); }, uncheck() { checked = false; writeFileSync(join(state, 'checkin', `${id}.json`), '{}'); },
+  return { id, got, outs, hook, file: at(file), is, status: () => status, named: next => { label = next; is(status); }, uncheck() { checked = false; writeFileSync(join(state, 'checkin', `${id}.json`), '{}'); },
     does: async (tool_name, tool_input) => { const r = await hook('PreToolUse', { tool_name, tool_input }); return r?.permissionDecision || (r?.blocked ? 'blocked' : 'free'); }, reason: async (tool_name, tool_input) => (await hook('PreToolUse', { tool_name, tool_input }))?.permissionDecisionReason,
     // The end of a turn, with what it wrote
     async says(text) { line({ type: 'assistant', message: { model: 'claude-opus-5-6', content: [{ type: 'text', text }] } }); await hook('Stop', { last_assistant_message: text }); line({ type: 'system', subtype: 'turn_duration' }); is('idle'); },

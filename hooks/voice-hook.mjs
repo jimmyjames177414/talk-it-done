@@ -16,6 +16,8 @@
 //   voice/<session>.json    written by the service BEFORE it sends a spoken prompt: { id, mode, sentAt }, with
 //                           typed: true when it was typed on the page in the browser, which changes words here and no rule, and
 //                           after the user's yes { sure: ['delete'] }: what that yes was to
+//                           answer: true when it was laid down for an answer to a question with choices. No prompt follows
+//                           then, so the service writes seen/ too (hold() in service/src/claude.mjs)
 //   seen/<session>.json     written here when that prompt reaches Claude: { id, size } (size: of the transcript then)
 //   released/<session>.json written here once a typed prompt followed that spoken one: { id }
 //   checkin/<session>.json  written here on every event; the service sends no prompt to a session without one

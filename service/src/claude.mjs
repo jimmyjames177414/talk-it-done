@@ -1,14 +1,17 @@
 // Everything that touches Claude Code on this PC: the sessions and the way into them (sessions.mjs), the guard's files and the
 // transcripts. desk.mjs decides; this file only does.
+import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { typedSince } from '../../hooks/voice-hook.mjs';
 import { UUID, createSessions } from './sessions.mjs';
 
 // The first Claude Code that blocks a tool call when a hook with onFailure: 'block' fails or hangs (code.claude.com/docs/en/hooks). An older one would let it through
 export const CLAUDE_FROM = '2.1.295';
 export const tooOld = version => { const [a, b] = [version, CLAUDE_FROM].map(v => /^(\d+)\.(\d+)\.(\d+)/.exec(v || '')?.slice(1).map(Number)); return !!a && (a[0] - b[0] || a[1] - b[1] || a[2] - b[2]) < 0; };
+const STRICT = ['conversation', 'supervised', 'act'];      // the modes, the strictest one first
 const HOOK_VERSION = 1;                              // hooks/voice-hook.mjs HOOK_VERSION
 const readJSON = p => { try { return JSON.parse(readFileSync(p, 'utf8')); } catch { return null; } };
 
@@ -49,6 +52,20 @@ export function createClaude({ state, home = homedir(), ...more }) {
   const restrainTyped = () => { for (const f of readdirSync(at('voice'))) if (f.endsWith('.json') && readJSON(at('voice', f))?.typed) restrain(f.slice(0, -5)); };
   // The prompt the user's yes went with is answered: what follows in this session needs a yes of its own
   const unsure = id => { const rec = UUID.test(id) && readJSON(at('voice', `${id}.json`)); if (rec?.sure) writePrivate(at('voice', `${id}.json`), JSON.stringify({ ...rec, sure: undefined })); };
+  // An answer to a question of this session goes out next, by voice, from a Show, or as own words from the page. From here on the turn is guarded as one that came from there, until the user types in
+  // the terminal: also one that was typed there. A record that still holds stays, with the stricter of both modes. No yes from before survives. -> false, or an error: it is not guarded, so nothing may go out.
+  // path: the transcript, as the hook has it. seen/ is written here because no prompt brings the hook to write it
+  function hold(s, { path, mode, typed = false }) {
+    const file = voiceFile(s), rec = readJSON(file), seen = readJSON(at('seen', `${s.id}.json`)), { size } = statSync(path);
+    if (!STRICT.includes(mode) || !rec && existsSync(file) || rec && rec.id !== seen?.id) return false;      // no mode, a broken record, or a prompt that is on its way there
+    const holds = rec && readJSON(at('released', `${s.id}.json`))?.id !== rec.id && !typedSince(path, seen.size);
+    if (holds) { writePrivate(file, JSON.stringify({ ...rec, mode: STRICT[Math.min(...[rec.mode, mode].map(m => Math.max(0, STRICT.indexOf(m))))], sure: undefined, answer: true })); return true; }
+    const id = randomBytes(8).toString('hex'); writePrivate(file, JSON.stringify({ id, mode, sentAt: Date.now(), answer: true, ...(typed ? { typed: true } : {}) }));
+    try { writePrivate(at('seen', `${s.id}.json`), JSON.stringify({ id, size })); } catch (err) { unmark(s, id, rec); throw err; }
+    return true;
+  }
+  // Voice went off, or stricter: a turn that got an answer from there may only read from here on
+  const restrainAnswered = () => { for (const f of readdirSync(at('voice'))) if (f.endsWith('.json') && readJSON(at('voice', f))?.answer) restrain(f.slice(0, -5)); };
   const follow = id => writeFileSync(at('follow', id), '', { mode: 0o600 });
   const unfollow = id => rmSync(at('follow', id), { force: true });
   // A record nobody has typed after stays: the session may be resumed, and is still guarded then
@@ -100,5 +117,5 @@ export function createClaude({ state, home = homedir(), ...more }) {
       if (UUID.test(id) && !liveIds.has(id) && old(at(d, f))) forget(id);
     }
   }
-  return { sessions: all.list, status: all.status, turnedBack: all.turnedBack, guarded, mark, unmark, restrain, restrainTyped, unsure, follow, unfollow, followAll, send: all.send, stop: all.stop, lastAnswer, past: all.past, resume: all.resume, events, tidy, eventsDir: at('events') };
+  return { sessions: all.list, status: all.status, turnedBack: all.turnedBack, guarded, mark, unmark, restrain, restrainTyped, restrainAnswered, unsure, hold, follow, unfollow, followAll, send: all.send, stop: all.stop, lastAnswer, past: all.past, resume: all.resume, events, tidy, eventsDir: at('events') };
 }

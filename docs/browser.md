@@ -63,10 +63,11 @@ Sometimes a session stops with a question and a few choices. Open that session: 
 
 <img src="pictures/question.png" width="640" alt="One session in full, and below it its question: which database should the website use? Three buttons, SQLite, Postgres and None yet, each with a line about it, a field for an answer in your own words, and a line that says that the question stands in the terminal too.">
 
-- **A click on a choice answers.** Where you may take several, choose them and click Send. Or write an answer of your own. Several questions come one after the other, and all go together at the end.
+- **A click on a choice answers.** Where you may take several, choose them and click Send. Or write an answer of your own. Several questions come one after the other, and all go together at the end. Code or a drawing that belongs to a choice stands below it.
 - **It stands in the terminal of the session too**, and the first answer counts. If that was at the PC, the page says so. "It goes on" stands there only once the session has your answer.
 - If you are writing an answer in the terminal at that moment, the click here wins and what you wrote there is lost. What you go on typing there lands in the prompt of the session.
 - It works in every mode, as long as typing is on. An answer is [no yes to deleting, publishing or writing to a person](safety.md#questions-with-choices).
+- **Your own words count like a request typed here**, so the mode of this page holds for what follows, until you type in the terminal: in "Conversation only" the session may only read from then on. A click on a choice changes nothing of that kind.
 - **Only these questions.** When a session asks whether it may run a command or change a file, and when it shows a plan, you answer in its terminal.
 
 This rests on a hook that waits beside the question. That the question stands in the terminal meanwhile was seen with Claude Code 2.1.358, and its documentation does not promise it. If an update changes that,

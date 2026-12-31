@@ -375,6 +375,7 @@ async function main([mode, file]) {
   const typed = config.typing && (d => {
     const w = wish(d); if (!w) return 'That was not a request that can be sent. Nothing was sent.';
     if (!status()) return 'The program that talks to your sessions does not run, so nothing was sent. scripts/doctor says why.';
+    if (w.do === 'answer' && !existsSync(join(STATE, 'questions', `${w.n}.json`))) return 'That question is no longer open, so nothing was sent.';      // its hook waits no more
     const file = hand([w]); setTimeout(() => rmSync(file, { force: true }), 12_000).unref(); return '';
   });
   const browser = config.browser && await createBrowser({ port: config.browser.port, key: config.browser.key, typed, away: AWAY, opened: () => pollNow() }).catch(err => { console.error(err.code === 'EADDRINUSE' ? `port ${config.browser.port} is taken: scripts/screen --port takes another one` : `the page cannot be served: ${err.code || err.name}`); process.exit(1); });

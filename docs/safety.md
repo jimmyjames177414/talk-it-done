@@ -23,12 +23,19 @@ A session can stop with a question and a few choices. It stands in its terminal,
 | Where | When it counts |
 |---|---|
 | A click on the page in the browser | In every mode, while typing is on: whoever has the key of the page sits at this PC |
+| Own words on that page | The same, and then the guard holds as after a request typed there |
 | By voice, or a tap on an Echo Show | Only in "Acts without a yes", because anybody in the room can speak or tap |
 
+- **An answer is no yes.** Before an answer goes out by voice, by a tap on a Show, or in your own words from the page, the guard is laid over the rest of that turn, also when you typed the request in the terminal. After "Yes, delete it"
+  too it holds back the usual commands that delete, publish or write to a person, and the session has to ask for that yes. A yes you gave before ends with the answer. It holds until you type in the terminal of that session again, also
+  when the answer from there came too late. When the guard cannot be set, or has not checked in, nothing is sent.
+- **Own words from the page count like a request typed there**, so the mode of the page holds for what follows: in "Conversation only" the session may only read from then on. **A click on a choice of the page** counts like a key at the
+  PC: it sets no guard, and in a turn you typed in the terminal only Claude Code's own rules hold.
 - **Not by voice, and not on a Show:** a question that speaks of deleting, publishing, sending, paying or giving rights, in its words, its choices or what stands below them. It says that this one is answered on the page or at the PC.
-  The same for one that cannot be heard whole, such as one with file names or code. That goes by a list of words, mostly English. It refuses many a harmless question, and one that hides what it is about can get through.
-- **An answer is no yes.** Also after "Yes, delete it" the guard holds back the usual commands that delete, publish or write to a person, and the session has to ask for that yes. That is so for a request that came through Talk It Done.
-  When you typed the request in the terminal, there is no guard: the answer counts there as if you had given it in the terminal, and Claude Code's own rules hold.
+  The same for one that cannot be heard whole: with file names, code, a drawing beside a choice, or letters of another script. A Show also leaves out the buttons when a question does not fit on it with all its choices.
+- **That goes by a list of words, and it is a net with holes.** It is mostly English. It refuses many a harmless question, and one that hides what it is about gets through. What stands behind it is the guard, which has holes of its own.
+- **What you said has to be clear.** By voice a choice counts by its number, by its whole text, or by a part that fits no other choice and leaves out no word such as "not", "never" or "except". A number that could be the place of one
+  choice and stand in the text of another counts as neither. In doubt nothing is sent, and the question is asked again. It cannot tell a word that was heard wrong from one that was meant.
 - **For Claude it is your own word.** It cannot see that an answer came by voice or from the page.
 - Only whole answers go out: to this very question, sealed, and once. If anything goes wrong, the question stays in the terminal.
 - When a session asks whether it may do something, or shows a plan, that is never answered from here.

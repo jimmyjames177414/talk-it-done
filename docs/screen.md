@@ -50,7 +50,7 @@ A new one, or a new page: [make-it-yours.md](make-it-yours.md).
 ## A question with choices
 
 In "Acts without a yes" a session's question comes up for a minute after it was read out, with its choices as big buttons. Later it stands there when you open that session. Tap one, or say "Computer, the second one". A page that rests
-never shows it. Which questions are not answered here: [safety.md](safety.md#questions-with-choices).
+never shows it. One that does not fit with all its choices has no buttons, and says that it is answered at the PC. Which questions are not answered here: [safety.md](safety.md#questions-with-choices).
 
 <img src="pictures/choices.png" width="560" alt="Line Rachel's page with the question: which database should the website use? Three big buttons with numbers: SQLite, Postgres, None yet">
 

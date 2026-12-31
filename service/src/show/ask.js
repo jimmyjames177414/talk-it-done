@@ -15,11 +15,11 @@ function next(){const c=mine();c.own=own.value.trim();if(!c.picks.length&&!c.own
 // One choice is an answer at once. Where several may be taken, Send ends it
 function pick(k){const c=mine();if(part().multi){c.picks=c.picks.includes(k)?c.picks.filter(x=>x!==k):[...c.picks,k];return draw()}c.picks=[k];own.value='';next()}
 function draw(){const d=part(),c=mine(),off=still(),sig=n+'|'+i;
- if(drawn!==sig){drawn=sig;list.textContent='';list.className='ql'+(d.options.length===3||d.options.length>4?' three':'');d.options.forEach((x,k)=>{const b=make('button','qo');b.type='button';b.append(make('b','',x.label));if(x.about)b.append(make('span','',x.about));b.onclick=e=>{if(e.isTrusted&&now()-came>700&&!still())pick(k)};list.append(b)})}
+ if(drawn!==sig){drawn=sig;list.textContent='';list.className='ql'+(d.options.some(x=>x.code)?' wide':d.options.length===3||d.options.length>4?' three':'');d.options.forEach((x,k)=>{const b=make('button','qo');b.type='button';b.append(make('b','',x.label));if(x.about)b.append(make('span','',x.about));if(x.code)b.append(make('code','',x.code));b.onclick=e=>{if(e.isTrusted&&now()-came>700&&!still())pick(k)};list.append(b)})}
  put(head,[d.head,q.list.length>1?'Question '+(i+1)+' of '+q.list.length:'',d.multi?'You can take several':''].filter(Boolean).join('. '));put(text,d.text);
  [...list.children].forEach((b,k)=>{const on=c.picks.includes(k);b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);b.disabled=off});
  back.hidden=!i;back.disabled=off;own.readOnly=off;put(go,last()?'Send':'Next');go.disabled=off||!filled();
- put(word,off?'Sending your answer...':no||q.no||'It stands in the terminal of the session too. The first answer counts.');word.className='qw'+(!off&&(no||q.no)?' bad':'')}
+ put(word,off?'Sending your answer...':no||q.no||(own.value.trim()?'Own words count like a request typed here: the mode of this page holds for what follows.':'')||'It stands in the terminal of the session too. The first answer counts.');word.className='qw'+(!off&&(no||q.no)?' bad':'')}
 back.onclick=e=>{if(e.isTrusted)step(i-1)};go.onclick=e=>{if(e.isTrusted&&now()-came>700)next()};own.oninput=()=>{no='';const c=mine();if(!part().multi&&own.value.trim())c.picks=[];draw()};
 own.onkeydown=e=>{if(e.key!=='Enter'||e.isComposing||e.keyCode===229)return;e.preventDefault();if(!e.repeat&&e.isTrusted&&now()-came>700)next()};
 // The session in full, looked at five times a second. -> how much more height is needed: 0 when it asks nothing

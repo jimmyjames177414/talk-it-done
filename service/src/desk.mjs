@@ -103,7 +103,7 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
   const say = (speech, more = {}) => ({ speech, listen: false, pending: false, ...more });
 
   // What a session asks with choices, and who may answer it (answering.mjs)
-  const quiz = store && createAnswers({ store, claude, wake, say, wait, now, log, enabled, acts: () => control?.mode === 'act' && !typing()?.own, typed: () => !!typing()?.on && enabled(),
+  const quiz = store && createAnswers({ store, claude, wake, say, wait, now, log, enabled, acts: () => control?.mode === 'act' && !typing()?.own, typed: () => !!typing()?.on && enabled(), mode: () => control?.mode,
     chose: (s, key) => { choose(s.id); if (!follows.has(s.id)) { follows.set(s.id, { key }); claude.follow(s.id); keep(); } } });
   function onAnswer(t) {
     queue = queue.then(async () => { looked = now(); const text = await quiz?.tap(t, live().sessions); if (text && t.do === 'pick') { flash = { n: now(), text }; note(null, text); } })
@@ -211,7 +211,7 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
       notify: SPEAKS[body.notify] ? body.notify : 'silent', quietFrom: body.quietFrom, quietTo: body.quietTo, everySession: body.everySession === true, heard: now() };
     claude.followAll(control.enabled && control.everySession);
     if (!control.enabled) { forget(); for (const t of typed.values()) if (t.state === 'wait') set(t, 'failed', 'It was switched off meanwhile, so this was not sent.'); held.clear(); asking.clear(); readings.clear(); if (checks.size) { checks.clear(); show(null, null, null); } }
-    if (!control.enabled || control.mode !== 'act') for (const id of asked.keys()) claude.restrain(id);      // the off switch works during a task
+    if (!control.enabled || control.mode !== 'act') { for (const id of asked.keys()) claude.restrain(id); claude.restrainAnswered?.(); }      // the off switch works during a task
     if (was !== control.enabled) log(`${what} ${control.enabled ? 'on' : 'off'}`);
     keep();
   }
