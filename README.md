@@ -211,7 +211,7 @@ Keep a Show off Wi-Fi until it is unlocked: Amazon closes these ways in with upd
 | "What sessions are running?", "What sessions are you running?" | Names and states |
 | "Switch to website" | That session hears you from now on, until you have not spoken to it for half an hour |
 | "What are you working on?" | What it is doing, and the last thing you asked it |
-| "What did I miss?", "What happened?", "Catch me up" | Who needs you, what failed, what is done and what still works, in about half a minute, since you last asked. It costs no use of Claude |
+| "What did I miss?", "Did I miss anything?", "Catch me up" | Who needs you, what failed, what is done and what still works, in about half a minute, since you last asked. It costs no use of Claude |
 | "Investigate the failing tests" (any sentence) | Goes to the chosen session, word for word |
 | "Tell menu to list the open bugs" | Goes to that session, which is then the chosen one |
 | "Read your last response" | All of it. The wake word, or a tap on the words, ends it |

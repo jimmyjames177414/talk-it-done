@@ -11,7 +11,7 @@ const RULES = [
   ['nothing', /^(?:never ?mind|forget it|nothing|cancel that|no thanks?|thank you|thanks)$/],
   ['list', /^(?:what|which|how many)(?: claude)? sessions(?: are(?: you)?| do (?:i|you|we) have)?(?: (?:there|running|active|open|live|currently|right now|now))*$/],
   ['list', /^list(?: my| the| all)*(?: claude| running| open)* sessions$|^what(?:'s| is) running$/],
-  ['missed', /^(?:so |and )?(?:what (?:did|have) i miss(?:ed)?|what i missed|did i miss (?:anything|something)|what(?:'s| has)? happened|catch me up)(?: (?:today|so far|meanwhile|while i was (?:away|gone|out|asleep)|since (?:then|last time|i left)))?$/],
+  ['missed', /^(?:so |and )?(?:what (?:did|have) i miss(?:ed)?|what'd i miss|what i missed|(?:did|have) i miss(?:ed)? (?:anything|something)|catch me up)(?: (?:today|so far|meanwhile|while i was (?:away|gone|out|asleep)|since (?:then|last time|i left)))?$/],
   ['status', /^(?:what are you|what you are|what you're|what is it|what's it|what it is)(?: currently| now)? (?:working on|doing|up to)(?: right now| now)?$|^(?:what's|what is) (?:the |your )?(?:status|progress)$|^status$|^how(?:'s| is) it going$/],
   ['full', /^(?:read |give |tell )?(?:me )?(?:the |your )?(?:full|whole|entire|complete) (?:response|answer|reply|message|thing)$|^(?:continue|keep|carry on|go on) reading$|^(?:read )?(?:me )?(?:some )?more$|^read on$|^(?:the )?next part$/],
   ['read', /^(?:read|repeat|tell|give)(?: me| back)* (?:your|the|that|its)(?: (?:last|latest|previous|list))? (?:response|answer|reply|message)(?: again)?$|^read (?:your |the )?(?:last|list) (?:response|answer|reply|message)$|^what did (?:you|it) say$|^(?:repeat|say) that(?: again)?$/],

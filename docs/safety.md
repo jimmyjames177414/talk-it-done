@@ -34,9 +34,10 @@ for [what you type on the page in the browser](browser.md#type-to-a-session).
 
 ## What calls you
 
-- A notification of [the page in the browser](browser.md#it-calls-you) stands on your screen with the name of a session and a few of its words, cleaned like all that is spoken. Your system may show it on the lock screen and keep it in a list:
+- A notification of [the page in the browser](browser.md#it-calls-you) stands on your screen with the name of a session and a few of its words, cleaned like all that is spoken. That cleaning does not find every secret. Your system may show it on the lock screen and keep it in a list:
   that is up to its settings. A tick on the page hides names and words. The browser makes the notification itself, and nothing goes over the network for it.
 - A click on it only opens the session. It answers nothing and allows nothing.
+- A yes after "What did I miss?" allows nothing before the question itself was said again, because that summary can name the questions of several sessions.
 - "What did I miss?" can be asked by anybody who is heard, like "Read your last response".
 
 ## What stays on your PC, and what goes out

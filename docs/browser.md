@@ -36,10 +36,12 @@ Click "Calls: off" above the page, then "Call me", and allow the notifications t
 - The number in the title of the tab says how many call you.
 - While you use the page, you only get the sound.
 
-"Needs you" is for all sessions, "done" only for what you asked through Talk It Done. You change both there, and the loudness. A tick hides names and words, for a screen that others see. It is all kept in this browser.
+"Needs you" is for all sessions, "done" only for what you asked through Talk It Done. You change both there, and the loudness. A tick hides names and words, for a screen that others see. It is all kept in this browser, and a change counts at once in all its tabs.
 [Quiet hours and Notifications](settings.md) hold too. With Home Assistant, Voice has to be on.
 
 - The page has to be open in a tab. What happened before you opened it calls nobody, and nothing calls twice after a new start or a new load.
+- What needs you for more than ten minutes when the page first hears of it, or was done that long ago, calls nobody: after this PC slept, for example. It stands in the card below, and what needs you is counted in the title.
+- What began to need you in quiet hours calls once when they end, if it still does.
 - After a new load the browser gives the page no sound until you click in it once. Until then the notification brings the sound of your system.
 - Without the browser's leave there is no notification. The sounds and the number work all the same.
 - If nothing appears although it is allowed, look at the notifications for your browser in the settings of your system, and at its "do not disturb".
@@ -47,9 +49,11 @@ Click "Calls: off" above the page, then "Call me", and allow the notifications t
 ## What did I miss?
 
 The button above the page opens "While you were away": who needs you, what failed, what is done with one sentence each, what still works, and how many are idle. A click on one opens it.
-"Since" is the last time you asked, here or by voice. The words "What did I miss?" or "Catch me up", typed to a session, open it too and go to no session.
+"Since" is the last time you were told, by this card or by voice. A card that you closed at once does not count, and its news comes again. The words "What did I miss?" or "Catch me up", typed to a session, open it too and go to no session.
 
 <img src="pictures/calls.png" width="640" alt="While you were away, since 2:10 PM. Garden planner needs you: it wants to run a command. Photo album is done: all 412 pictures have a day now. Website still works, and one session is idle.">
+
+By voice too. If it named questions, your next "yes" is sent to no session at first: the last question is said again by the session that asks it, and only a yes after that counts.
 
 It is made on this PC from the last answers and costs no use of Claude. A session that has ended is not in it, and of one without a guard only the state is told.
 

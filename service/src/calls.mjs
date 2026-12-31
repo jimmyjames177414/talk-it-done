@@ -28,7 +28,7 @@ export function when(at, now, half = false) {
 // keep(): something changed that has to be there after a new start
 export function createCalls({ saved = {}, now = Date.now, keep = () => {} }) {
   const ends = new Map(Object.entries(saved.ends || {}).flatMap(([id, e]) => Number.isFinite(e?.at) ? [[id, { at: e.at, kind: e.kind === 'failed' ? 'failed' : 'done', asked: e.asked === true, over: e.over === true, text: '' }]] : []));      // the last end of each session
-  const waits = new Map(); let since = Number.isFinite(saved.since) ? saved.since : now(), last = null;
+  const waits = new Map(); let since = Number.isFinite(saved.since) ? saved.since : now(), last = null, made = 0;
   const settle = id => { const e = ends.get(id); if (e && !e.over) { e.over = true; e.text = ''; keep(); } };
   return {
     saved: () => ({ since, ends: Object.fromEntries([...ends].map(([id, { at, kind, asked, over }]) => [id, { at, kind: kind === 'failed' ? kind : 'done', asked, over }])) }),
@@ -37,21 +37,26 @@ export function createCalls({ saved = {}, now = Date.now, keep = () => {} }) {
     settle,
     gone(live) { let any = false; for (const id of ends.keys()) if (!live.has(id)) any = ends.delete(id); for (const id of waits.keys()) if (!live.has(id)) waits.delete(id); if (any) keep(); },
     // What calls now. row(s) -> { name, asked, wants }: wants is what a session that waits at the PC wants. say(kind) -> may it be heard now: true, false, or null when nobody can tell yet
-    list(sessions, row, say) {
+    // still(time) -> whether that lies in quiet hours, null when nobody can tell. quiet: it needs the user since quiet hours, and calls when they end. Its ten minutes begin then
+    list(sessions, row, say, still = () => false) {
+      const may = (x, kind) => {
+        const held = kind !== 'done' && !x.out && still(x.at) === true; if (held && still(now()) === false) x.out = now();
+        return { at: x.at, say: now() - (x.out || x.at) > STALE_MS ? false : say(kind), quiet: held && !x.out };
+      };
       return sessions.flatMap(s => {
-        const st = s.reg?.status, from = Math.round((s.since || 0) * 1000), e = ends.get(s.id), at = t => ({ at: t, say: now() - t > STALE_MS ? false : null });
+        const st = s.reg?.status, from = Math.round((s.since || 0) * 1000), e = ends.get(s.id);
         if (st === 'waiting') {
-          if (!waits.has(s.id)) waits.set(s.id, { at: from || now() });
-          settle(s.id); const w = waits.get(s.id), r = row(s), fresh = at(w.at);
-          return [{ n: `wait-${w.at}`, id: s.id, kind: 'waiting', name: r.name, asked: r.asked, text: r.wants, ...fresh, say: fresh.say ?? say('waiting') }];
+          const was = waits.get(s.id); if (!was || from && from !== was.from) waits.set(s.id, { at: from || now(), from });      // another time: answered, and it waits again
+          settle(s.id); const w = waits.get(s.id), r = row(s);
+          return [{ n: `wait-${w.at}`, id: s.id, kind: 'waiting', name: r.name, asked: r.asked, text: r.wants, ...may(w, 'waiting') }];
         }
         waits.delete(s.id);
         if (st === 'busy' && e && from > e.at) settle(s.id);        // somebody gave it something new to do
         if (!e || e.over) return [];
-        const fresh = at(e.at); return [{ n: `end-${e.at}`, id: s.id, kind: e.kind, name: row(s).name, asked: e.asked, text: e.text, ...fresh, say: fresh.say ?? say(e.kind) }];
+        return [{ n: `end-${e.at}`, id: s.id, kind: e.kind, name: row(s).name, asked: e.asked, text: e.text, ...may(e, e.kind) }];
       });
     },
-    // Everything since the user last asked, and from now on that is the time. read(s) -> its last answer, '' for one of which only the state may be told
+    // Everything since the user was last told. Only told(n) moves that time: a summary that nobody saw is no news told. read(s) -> its last answer, '' for one of which only the state may be told
     async missed(sessions, row, read, wake) {
       const from = since, till = now(), rows = [], open = id => { const e = ends.get(id); return e && !e.over ? e : null; };
       for (const s of sessions) {
@@ -62,31 +67,33 @@ export function createCalls({ saved = {}, now = Date.now, keep = () => {} }) {
         else if (e?.at > from && e.kind === 'failed') rows.push({ ...base, kind: 'failed', text: 'It hit an error and stopped.' });
         else if (e?.at > from) { const g = gist(await read(s), wake); rows.push({ ...base, kind: 'done', ...g }); }
       }
-      since = till; keep();
       const order = ['needs', 'failed', 'done', 'works'];
-      return last = { n: till, from, till, rows: rows.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)), idle: sessions.length - rows.length };
+      return last = { n: made = till, from, till, rows: rows.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)), idle: sessions.length - rows.length };
     },
+    told(n) { if (n === made && n > since) { since = n; keep(); } },
     // For the board, for a minute: then its words are gone again
     card: () => { if (last && now() - last.till > 60_000) last = null; return last && { n: last.n, since: when(last.from, last.till, true), idle: last.idle, rows: last.rows }; },
   };
 }
 
-// The same for the ear, half a minute at most: who is not told by name is counted
+// The last question in it: the session that a yes could be meant for
+export const lastAsks = rows => rows.findLast(r => r.kind === 'needs' || r.asks)?.id || null;
+// The same for the ear, half a minute at most: who is not told by name is counted. -> { speech, asks }: asks as lastAsks(), of what is really said
 export function tell({ from, till, rows, idle }) {
   const of = kind => rows.filter(r => r.kind === kind), works = of('works'), news = rows.length > works.length;
   const working = !works.length ? '' : works.length < 3 ? `${up(works.map(r => r.name).join(' and '))} ${works.length > 1 ? 'are' : 'is'} still working.` : `${many(works.length)} are still working.`;
-  if (!news) return [`Nothing new since ${when(from, till)}.`, working].filter(Boolean).join(' ');
+  if (!news) return { speech: [`Nothing new since ${when(from, till)}.`, working].filter(Boolean).join(' '), asks: null };
   const LINES = {
     needs: [r => `${up(r.name)} needs you${r.text ? `: ${low(r.text)}` : '.'}`, r => `${up(r.name)} needs you.`, (n, more) => `${many(n)}${more} ${n > 1 ? 'need' : 'needs'} you.`],
     failed: [r => `${up(r.name)} failed: ${low(r.text)}`, r => `${up(r.name)} failed.`, (n, more) => `${many(n)}${more} failed.`],
     done: [r => `${up(r.name)} is done${r.text ? `${r.asks ? ' and asks' : ''}: ${r.text}` : '.'}`, r => `${up(r.name)} is done.`, (n, more) => `${many(n)}${more} ${n > 1 ? 'are' : 'is'} done.`],
   };
-  const tail = [working, idle ? `${many(idle)} ${idle > 1 ? 'are' : 'is'} idle.` : ''].filter(Boolean), out = [];
+  const tail = [working, idle ? `${many(idle)} ${idle > 1 ? 'are' : 'is'} idle.` : ''].filter(Boolean), out = [], said = [];
   let room = TALK - tail.join(' ').length - 3 * 24;      // what counts the rest of each kind has its place too
   for (const kind of ['needs', 'failed', 'done']) {
     const list = of(kind); let told = 0;
-    for (const r of list) { const line = LINES[kind].slice(0, 2).map(f => f(r)).find(l => l.length < room); if (!line) break; out.push(line); room -= line.length + 1; told++; }
+    for (const r of list) { const line = LINES[kind].slice(0, 2).map(f => f(r)).find(l => l.length < room); if (!line) break; out.push(line); said.push(r); room -= line.length + 1; told++; }
     if (told < list.length) out.push(LINES[kind][2](list.length - told, told ? ' more' : ''));
   }
-  return [...out, ...tail].join(' ');
+  return { speech: [...out, ...tail].join(' '), asks: lastAsks(said) };
 }

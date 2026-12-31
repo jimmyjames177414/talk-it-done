@@ -1,10 +1,18 @@
 // Turning Claude's written answers into something fit for a loudspeaker.
+// A secret by the word before it. SAYS: words that tell of a password and are none ("the password is wrong"); after a "=" there is no such word
+const WORD = 'pass ?word|passwd|pwd|passcode|passphrase|secret|token|api[ _-]?key|access[ _-]?key|private[ _-]?key|client[ _-]?secret';
+const SAYS = `something|a|an|the|this|that|it|its|my|your|our|their|one|not|no|none|now|still|in|on|at|from|for|with|by|only|also|always|never|already|too|very|so|there|here|empty|missing|wrong|right|correct|incorrect|valid|invalid|expired|required|optional|needed|set|unset|stored|saved|kept|hidden|checked|changed|unchanged|read|sent|used|unused|gone|safe|ready|done|long|short|old|new|weak|strong|different|be|have|get|make|i|we|you|he|she|they`;
+const VALUE = `(?:"[^"\\n\\u0001]+"?|'[^'\\n\\u0001]+'?|["'\`*]*[^\\s"'\`\\u0001]+?(?=[.,;:!?)*]*(?:[\\s"'\`\\u0001]|$)))`, PLAIN = `(?!(?:${SAYS})(?![\\w-]|['.]\\w))`, IS = `(?:\\s+(?:is|was)\\b\\s*(?:(?:now|still)\\s+)?[:=]?|\\s*[:=])\\**\\s*${PLAIN}${VALUE}`;
 const PRIVATE = [
   [/-----BEGIN [^-]+-----[\s\S]*?(?:-----END [^-]+-----|$)/g, ' something private '],
   [/\beyJ[\w-]{8,}\.[\w-]+(?:\.[\w-]*)?/g, ' something private '],
   [/\b(?:sk|pk|rk|ghp|gho|ghs|ghu|github_pat|glpat|xox[abprs]|hf|npm)[-_][\w-]{8,}/gi, ' something private '],
   [/\b(?:AKIA|ASIA)[A-Z0-9]{12,}/g, ' something private '],
-  [/\b(pass ?word|passwd|pwd|passcode|secret|token|api[ _-]?key|access[ _-]?key|client[ _-]?secret|connection string|bearer)\b(\s+(?:is|was|to)\b|\s*[:=])\s*["'`]?[^\s"'`]+/gi, '$1 is something private'],
+  // DB_PASSWORD=..., dbPassword=..., --token=... A number after "tokens" is a count
+  [new RegExp(`(?<![\\w-])((?:[\\w-]{0,40}[_-])?(?:${WORD.replaceAll(' ?', '')}|(?<=_)pass)s?(?:[_-]\\w+)*|\\w{1,40}(?:password|passwd|secret|token|apikey|accesskey))["'\`]?\\s*=(?!=)>?\\s*(?!(?<=tokens\\s*=\\s*)\\d+\\b)${VALUE}`, 'gi'), '$1 is something private'],
+  // The password is ..., "db_password": ..., password for admin: ..., password (admin): ...
+  [new RegExp(`\\b((?:[\\w-]{0,40}[_-]|\\w{1,40}(?=password|secret|token))?(?:${WORD}|connection string|bearer))\\b["'\`*]*(?:${IS}|\\s+to\\s+${PLAIN}${VALUE})`, 'gi'), '$1 is something private'],
+  [new RegExp(`\\b((?:${WORD})(?: (?:for|on|at)(?: [\\w@.-]+){1,4}?| \\([^()\\n]{1,40}\\)))["'\`*]*${IS}`, 'gi'), '$1 is something private'],
   [/\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, ' an email address '],
   [/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, ' an ID '],
   [/(?<![\w])(?=[\w+/=-]*\d)(?=[\w+/=-]*[a-zA-Z])[\w+/=-]{20,}/g, ' an ID '],

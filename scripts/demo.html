@@ -69,7 +69,7 @@ let seen='';function taps(){let p;try{p=JSON.parse(page().poll())}catch{return}i
  if(t.do==='resend'){const o=list.find(x=>x.n===t.n);if(o){tell(o,'work');const m=++run;setTimeout(()=>m===run&&speak(o,'I put it on the list for tomorrow.',m),1800)}continue}
  if(t.do==='hush'){run++;page().mood('resting',false);for(const x of list)if(x.state==='speaking')x.state='done';page().turns(list);continue}
  if(t.do==='missed'){caught=MISSED();board();caught=null;continue}
- if(t.do==='look'||t.do==='closed')continue;
+ if(['look','closed','shown'].includes(t.do))continue;
  if(t.do==='choose')chosen=now().find(s=>ID(s[0])===t.id)?.[0]||chosen;note={n:Date.now(),text:t.do==='choose'?`What you say next goes to ${[...S,...MORE].find(s=>s[0]===chosen)[1]}.`:'This is the try-out: nothing was sent.'};board()}}
 function load(id){who=id;run++;list=[];open=null;F.src=local?`${id}.html`:`/${id}.html`;for(const b of document.querySelectorAll('[data-who]'))b.setAttribute('aria-pressed',b.dataset.who===id)}
 F.onload=()=>{if(typeof page().numbers!=='function')return;feed();const k=Q.get('do');if(k&&WAYS[k]){Q.delete('do');setTimeout(()=>go(k),900)}};
