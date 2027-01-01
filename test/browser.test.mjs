@@ -97,7 +97,8 @@ test('one session, live in a browser: seen, followed, live again by itself, and 
   await tap('#cog'); await wait(700); await tap('#rWho'); await wait(700); await tap('#list .who:last-child'); await until('Line Rachel', () => tab(`${IN}.assistant==='line'&&!!${IN}.fed`).catch(() => false));
   await tab(`${IN}.openPage('sessions')`); await until('the session with her', async () => /Zebra shop/.test(await tab(`${IN}.document.body.innerText`))); assert.match(await tab(`${IN}.document.body.innerText`), /No voice yet, so you can only look/); assert.doesNotMatch(await tab(`${IN}.document.body.innerText`), /computer/i);
   // the program goes away and comes back, and the page with it
-  await b.screen.stop(); await until('it says so', () => tab(`${SAYS}.includes('does not answer')`)); b.start('screen'); await until('live again', async () => await tab(`!${SAYS}`) && await tab(`!!${IN}.fed`).catch(() => false));
+  // The old page still stands there when the words are gone, and is loaded anew only then: it is marked, so that nobody takes it for the new one
+  await tab(`${IN}.before=true`); await b.screen.stop(); await until('it says so', () => tab(`${SAYS}.includes('does not answer')`)); b.start('screen'); await until('live again, in a new page', () => tab(`!${SAYS}&&!${IN}.before&&!!${IN}.fed&&typeof ${IN}.openPage==='function'`).catch(() => false));
   b.session('Zebra again'); await tab(`${IN}.openPage('sessions')`); await until('and it follows', async () => /Zebra again/.test(await tab(`${IN}.document.body.innerText`)), 45_000);
   // a tab that slept: frozen by Chrome, and awake again
   await tab.send('Page.enable'); await tab.send('Page.setWebLifecycleState', { state: 'frozen' }); await wait(6000); b.session('Zebra awake'); await wait(1000); await tab.send('Page.setWebLifecycleState', { state: 'active' }); await until('awake', async () => /Zebra awake/.test(await tab(`${IN}.document.body.innerText`)), 45_000);
