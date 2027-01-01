@@ -92,13 +92,14 @@ const LEAD = /^(?:(?:well|okay|ok|please|yes|um+|uh+|the answer is|answer|i(?:'d
 const TENS = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, hundred: 100 }, digits = w => /^\d+$/.test(w) ? String(BigInt(w)) : '';
 const form = w => { const n = NUMBERS.indexOf(w) + 1, o = ORDER.indexOf(w) + 1, d = digits(w) || TENS[w]; return n || d ? `#${n || d}` : o ? `#${o}th` : /^\d+(?:st|nd|rd|th)$/.test(w) ? `#${parseInt(w, 10)}th` : w; };
 const wordsOf = t => flatten(t).split(' ').filter(Boolean).map(form), num = w => /^#\d{1,2}(?:th)?$/.test(w) ? parseInt(w.slice(1), 10) - 1 : -1;
-// Words that turn a choice into its opposite, or hang a condition on it. What was said must not leave one of them out
+// Words that turn a choice into its opposite, or hang a condition on it. A choice that has one is taken by its number or its whole text only
 const TURNS = new Set(`not dont doesnt didnt wont wouldnt cant cannot couldnt shouldnt isnt arent wasnt aint mustnt havent hasnt never no non none nothing nobody neither nor nope without except excluding exclude excludes besides instead unless until
-  but if less minus skip skips skipping stop stops stopping cancel cancels abort quit end ends avoid avoids ignore ignores omit leave leaves remove drop refuse reject decline deny against wait hold pause later undo back off out disable un hardly rather nicht kein keine ohne nie pas sans jamais nunca sin senza ninguno`.split(/\s+/));
+  but if less minus skip skips skipping stop stops stopping cancel cancels abort quit end ends avoid avoids ignore ignores omit leave leaves remove drop refuse reject decline deny against wait hold pause later undo back off out disable disables disabled un hardly barely rarely seldom rather
+  werent hadnt neednt than other apart zero prevent prevents block blocks forbid nicht kein keine ohne nie pas sans jamais nunca sin senza ninguno`.split(/\s+/));
 const FILL = new Set('do it that this them these those the a an i to is be so just please here now of one option'.split(' ')), turns = ws => ws.filter(w => TURNS.has(w)).length;
 const run = (ws, some) => ws.some((_, i) => some.every((w, k) => ws[i + k] === w)), DOUBT = -2;      // run: do these words stand there, one after the other?
 // One choice in the user's words. -> its number, -1 when it is none, or DOUBT when it could be one and it is not clear. Never a guess: only its number, its whole text, or a part that fits no
-// other one, leaves out no word that turns the meaning, and is not only such a word
+// other one, and that has no word that turns the meaning, said or left out
 function one(words, q, wake) {
   const t = wordsOf(flatten(words).replace(/ (?:please|thanks|thank you)$/, '')); if (!t.length) return -1;
   const names = q.options.map(o => wordsOf(label(o, wake))), same = names.findIndex(n => n.join(' ') === t.join(' ')), line = t.join(' ');
@@ -114,8 +115,7 @@ function one(words, q, wake) {
   if (at !== null) return or(at, /last/.test(line) ? fits(['last']) : fits(/number|option|choice|answer/.test(line) ? t.filter(w => w !== 'the') : [t.find(w => num(w) >= 0)]));
   const cut = t.at(-1) === '#1' && t.length > 1 ? t.slice(0, -1) : t, said = cut.filter(w => !['the', 'a', 'an', 'option'].includes(w)); if (said.join('').length < 2) return -1;
   const holds = names.flatMap((n, i) => said.every(w => n.includes(w)) ? [i] : []); if (!holds.length) return -1;
-  const n = names[holds[0]], own = turns(said);
-  return holds.length > 1 || turns(n) !== own || own && !run(n.filter(w => !['the', 'a', 'an', 'option'].includes(w)), said) || said.every(w => TURNS.has(w) || own && FILL.has(w)) || own && n.includes('yes') && !said.includes('yes') || said.join('').length < 3 && !said.some(w => w[0] === '#') ? DOUBT : holds[0];
+  return holds.length > 1 || turns(names[holds[0]]) || said.join('').length < 3 && !said.some(w => w[0] === '#') ? DOUBT : holds[0];
 }
 // What the user said, without the wake word: all of it, the same without what leads to an answer, and whether it says "my answer is"
 function heardAs(said, wake) { const from = plain(said).replace(new RegExp(`^\\s*(?:${wake.join('|')})[\\s,.!:]+`, 'i'), ''), all = from.replace(OWN, ''); return { own: OWN.test(from), all, t: all.replace(LEAD, '').trim() }; }
