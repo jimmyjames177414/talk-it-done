@@ -22,6 +22,8 @@ except ImportError:  # not installed: the server takes Whisper then
     OnnxAsrTranscriber = None
 
 LOG = logging.getLogger("hear")
+# It writes down every request in the log, word for word. What somebody said has no place there
+logging.getLogger("wyoming_faster_whisper.dispatch_handler").setLevel(logging.WARNING)
 KEPT = Path(os.environ.get("TALK_IT_DONE_HEARD") or Path.home() / ".local/share/talk-it-done-heard")
 DAY = 86400
 

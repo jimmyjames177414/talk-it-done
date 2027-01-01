@@ -19,6 +19,7 @@ import { clock, readNumbers } from './my-day.mjs';
 import { ANSWERS, COW, LIGHTS, LINE, SCENES, cowFilms, films, lasts } from './scenes.mjs';
 import { createSessions } from './sessions.mjs';
 import { CONFIG as DESK, clockHour, readSettings } from './settings.mjs';
+import { createTalking } from './talking.mjs';
 import { CHANNEL, typingOf, wish } from './typing.mjs';
 import { FILMS, SHELF, shelf } from './videos.mjs';
 
@@ -56,7 +57,7 @@ const TYPE = {
   line: [['function home_(){if(', 'function home_(){if(window.typing||'],
     ["window.openPage=p=>{", "window.oneOpen=id=>{if(id){if(!board||!board.sessions.some(s=>s.id===id))return'';if(at!==SES)openPage('sessions');one=id;more=false;piece=0;cameUp=now();change('sessions')}return at===SES&&over!=='settings'?one:''};\nwindow.openPage=p=>{"]],
 };
-const LOOKS = [['No voice yet, so you can only look', 'No voice yet, but you can type'], ['Working on what you said', 'Working on what you asked']];
+const LOOKS = [['No voice yet, so you can only look', 'Below you can type or talk'], ['Working on what you said', 'Working on what you asked']];
 export function typable(html, assistant) {
   for (const [a, b] of [...TYPE[assistant === 'line' ? 'line' : 'rachel'], ...LOOKS]) { if (html.split(a).length !== 2) throw new Error(`the page has changed: not exactly one "${a.slice(0, 40)}"`); html = html.replace(a, () => b); }
   return html;
@@ -382,7 +383,7 @@ async function main([mode, file]) {
     if (w.do === 'answer' && !existsSync(join(STATE, 'questions', `${w.n}.json`))) return 'That question is no longer open, so nothing was sent.';      // its hook waits no more
     const file = hand([w]); setTimeout(() => rmSync(file, { force: true }), 12_000).unref(); return '';
   });
-  const browser = config.browser && await createBrowser({ port: config.browser.port, key: config.browser.key, typed, away: AWAY, opened: () => pollNow() }).catch(err => { console.error(err.code === 'EADDRINUSE' ? `port ${config.browser.port} is taken: scripts/screen --port takes another one` : `the page cannot be served: ${err.code || err.name}`); process.exit(1); });
+  const browser = config.browser && await createBrowser({ port: config.browser.port, key: config.browser.key, typed, talking: config.typing ? createTalking() : null, away: AWAY, opened: () => pollNow() }).catch(err => { console.error(err.code === 'EADDRINUSE' ? `port ${config.browser.port} is taken: scripts/screen --port takes another one` : `the page cannot be served: ${err.code || err.name}`); process.exit(1); });
   const screen = createScreen({ config, agents: createAgents(), app: browser?.post, ...(browser && { herd: homeFilms }) });
   if (mode) process.exit(await screen.send(numbersNow()) ? 0 : 1);
   console.log(`screen started, every ${config.everyMinutes} minutes`);

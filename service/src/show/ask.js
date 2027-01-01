@@ -7,7 +7,7 @@ const p=make('div','quest'),body=make('div','qb'),head=make('div','qh'),text=mak
 p.hidden=true;p.setAttribute('role','group');text.id='quest-text';p.setAttribute('aria-labelledby',text.id);body.tabIndex=-1;word.setAttribute('role','status');back.type=go.type='button';own.type='text';own.maxLength=4000;own.autocomplete='off';own.placeholder='Or answer in your own words';own.setAttribute('aria-label',own.placeholder);
 body.append(head,text,list);low.append(back,own,go);p.append(body,low,word);box.append(p);
 // n: the question that stands here, i: the part of it that is seen, got: what was chosen so far. came: a click that was meant for what stood here before does not count
-let n='',session='',i=0,got=[],came=0,sent=0,no='',drawn='',q=null,over=null;const ends=new Map();
+let n='',session='',i=0,got=[],came=0,sent=0,no='',drawn='',q=null,over=null;const ends=new Map(),given=new Map();      // given: words for the first part of a question that is not seen now, by its number
 const part=()=>q.list[i],mine=()=>got[i]=got[i]||{picks:[],own:''},last=()=>i>=q.list.length-1,filled=()=>mine().picks.length||own.value.trim(),still=()=>q.state==='sent'||sent>0;
 function step(to){mine().own=own.value;i=to;came=now();drawn='';own.value=mine().own;draw();body.scrollTop=0}
 function next(){const c=mine();c.own=own.value.trim();if(c.own&&o.own&&o.own(c.own)){own.value=c.own='';return draw()}if(!c.picks.length&&!c.own||still())return;if(!last())return step(i+1);
@@ -21,12 +21,15 @@ function draw(){const d=part(),c=mine(),off=still(),sig=n+'|'+i;
  back.hidden=!i;back.disabled=off;own.readOnly=off;put(go,last()?'Send':'Next');go.disabled=off||!filled();
  put(word,off?'Sending your answer...':no||q.no||(own.value.trim()?'Own words count like a request typed here: the mode of this page holds for what follows.':'')||'It stands in the terminal of the session too. The first answer counts.');word.className='qw'+(!off&&(no||q.no)?' bad':'')}
 back.onclick=e=>{if(e.isTrusted)step(i-1)};go.onclick=e=>{if(e.isTrusted&&now()-came>700)next()};own.oninput=()=>{no='';const c=mine();if(!part().multi&&own.value.trim())c.picks=[];draw()};
-own.onkeydown=e=>{if(e.key!=='Enter'||e.isComposing||e.keyCode===229)return;e.preventDefault();if(!e.repeat&&e.isTrusted&&now()-came>700)next()};
+own.onkeydown=e=>{if(e.key!=='Enter'||e.isComposing||e.keyCode===229)return;e.preventDefault();if(!e.repeat&&e.isTrusted&&now()-came>700&&now()-(own.laid||-1e9)>700)next()};
+const keep=()=>{if(n&&!i&&q&&q.state==='open'&&own.value.trim())given.set(n,own.value);for(const k of given.keys())if(given.size>20)given.delete(k)};
 // The session in full, looked at five times a second. -> how much more height is needed: 0 when it asks nothing
 return{look(s,line){const is=s&&s.quest;over=is&&is.state==='over'?is:null;if(over&&!ends.has(over.n))ends.set(over.n,now());
- if(!is||!is.web||is.state==='over'||!is.list.length){if(!p.hidden){p.hidden=true;q=null;n='';for(const e of box.children)e.inert=false}return 0}
- if(is.n!==n){n=is.n;session=s.id;i=0;got=[];sent=0;no='';drawn='';came=now();own.value='';body.scrollTop=0}
+ if(!is||!is.web||is.state==='over'||!is.list.length){if(!p.hidden){keep();p.hidden=true;q=null;n='';for(const e of box.children)e.inert=false}return 0}
+ if(is.n!==n){keep();n=is.n;session=s.id;i=0;got=[];sent=0;no='';drawn='';came=now();own.value=given.get(n)||'';given.delete(n);body.scrollTop=0}
  q=is;if(q.state==='sent'&&!sent)sent=now();else if(sent&&q.state==='open'&&now()-sent>WAIT){sent=0;no=LOST}
  if(p.hidden){p.hidden=false;for(const e of box.children)e.inert=e!==p}draw();return MORE},
+// Words that were spoken, and go to no session while it asks (talk.js): they stand here to be read and sent. join(field, words) puts them in. -> false when it asks nothing now
+put(s,words,join){const k=s&&s.quest;if(!k||!k.web||k.state!=='open'||!k.list.length)return false;if(k.n===n&&!p.hidden&&!still()){join(own,words);own.oninput();own.focus({preventScroll:true})}else given.set(k.n,((given.get(k.n)||'')+' '+words).trim());return true},
 // What became of the last one, for the line above the field: { text, good }, for a while
 word(){return over&&now()-ends.get(over.n)<20000?{text:over.no,good:over.good}:null}}}

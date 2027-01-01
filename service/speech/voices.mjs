@@ -57,12 +57,13 @@ export const createCast = ({ file, choice = CHOICE }) => ({
   },
 });
 
-// Sends events and gives each one that comes back to seen(type, data, sound), until that returns something
-export function wyoming(port, events, seen, ms = 30_000) {
+// Sends events, [type, data, sound] each, and gives each one that comes back to seen(type, data, sound), until that returns something. signal: nobody wants it any more
+export function wyoming(port, events, seen, ms = 30_000, signal) {
   return new Promise((done, no) => {
+    if (signal?.aborted) return no(new Error('not wanted any more'));
     const c = connect({ host: '127.0.0.1', port }), end = (f, v) => { clearTimeout(timer); c.destroy(); f(v); }, timer = setTimeout(() => end(no, new Error(`no answer in ${ms / 1000} seconds`)), ms);
-    let buf = Buffer.alloc(0);
-    c.on('connect', () => { for (const [type, data = {}] of events) c.write(`${JSON.stringify({ type, data })}\n`); });
+    let buf = Buffer.alloc(0); signal?.addEventListener('abort', () => end(no, new Error('not wanted any more')), { once: true });
+    c.on('connect', () => { for (const [type, data = {}, sound] of events) { c.write(`${JSON.stringify({ type, data, ...(sound && { payload_length: sound.length }) })}\n`); if (sound) c.write(sound); } });
     c.on('error', err => end(no, err)); c.on('close', () => end(no, new Error('the connection was closed')));
     c.on('data', more => {
       buf = Buffer.concat([buf, more]);

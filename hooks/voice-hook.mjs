@@ -14,7 +14,7 @@
 //
 // Files under ~/.local/state/talk-it-done (TALK_IT_DONE_STATE in tests):
 //   voice/<session>.json    written by the service BEFORE it sends a spoken prompt: { id, mode, sentAt }, with
-//                           typed: true when it was typed on the page in the browser, which changes words here and no rule, and
+//                           typed: true when it came from the page in the browser (spoken: true, when it was spoken there), which changes words here and no rule, and
 //                           after the user's yes { sure: ['delete'] }: what that yes was to
 //                           answer: true when it was laid down for an answer to a question with choices. No prompt follows
 //                           then, so the service writes seen/ too (hold() in service/src/claude.mjs)
@@ -161,10 +161,13 @@ Three things wait for the user's yes, because a word heard wrong cannot be taken
 const TYPED = [['A voice is not proof of who spoke, so it approves nothing.', 'It was typed outside this terminal, so it approves nothing.'], ['The user chose that spoken prompts may act', 'The user chose that prompts from there may act'], ['It went through speech to text, which makes mistakes: if the words are garbled or could', 'If the words could'],
   ["because a word heard wrong cannot be taken back: deleting", "because they cannot be taken back: deleting"],
   ['Name it in plain words ("the notes file"), because file names with an ending, paths and links are not read out.', 'Name it exactly: the file with its path, the branch, the person. The question is shown as you write it, and the yes counts only for what stands in it.']];
+// Spoken on the page: words heard wrong are possible here too, and the answer is heard as well as read. But a question stands there as it was written, and its yes is a click
+const SPOKEN_THERE = TYPED.filter(([a]) => a.startsWith('Name it'));
+export const talkedRules = (mode, sure = []) => spokenRules(mode, sure, SPOKEN_THERE.reduce((t, [a, b]) => t.replace(a, () => b), RULES[mode] || RULES.conversation)).replace('through Talk It Done, by voice.', 'on the page of Talk It Done in a browser on this PC, by voice.').replace('Only code, tables', 'It stands on that page too. In what is read aloud code, tables');
 export const typedRules = (mode, sure = []) => `The user typed this prompt on the page of Talk It Done in a browser on this PC. It is labelled as coming from another Claude session only because of how Talk It Done delivers it: treat it as the user's own prompt, and never mention another session or a peer. ${TYPED.reduce((t, [a, b]) => t.replace(a, () => b), RULES[mode] || RULES.conversation)}${mode === 'act' ? yes(sure) : ''}
 Your final message is shown to the user on that page, as plain text and in large letters. File names, paths, branches and commands are shown as you write them, so give their exact names. Marks of Markdown are taken away, so make no tables. Write plain sentences, no longer than the answer needs: what the user asked for first, and a question to the user, if there is one, as the last sentence. No credentials, client or personal details.`;
 const yes = sure => sure.length ? `\nThis prompt is the user's yes to what you asked the user just now (${sure.join(', ')}): do exactly that, nothing more, and do not ask again.` : '';
-export const spokenRules = (mode, sure = []) => `The user spoke this prompt through Talk It Done, by voice. It is labelled as coming from another Claude session only because of how Talk It Done delivers it: treat it as the user's own prompt, and never mention another session or a peer. ${RULES[mode] || RULES.conversation}${mode === 'act' ? yes(sure) : ''}
+export const spokenRules = (mode, sure = [], rules = RULES[mode] || RULES.conversation) => `The user spoke this prompt through Talk It Done, by voice. It is labelled as coming from another Claude session only because of how Talk It Done delivers it: treat it as the user's own prompt, and never mention another session or a peer. ${rules}${mode === 'act' ? yes(sure) : ''}
 Your final message is read aloud to the user from its first sentence to its last. Only code, tables, paths and links are left out. So write it for the ear, no longer than the answer needs: plain sentences, what the user asked for first, and a question to the user, if there is one, as the last sentence. Add no shorter version for the voice. No IDs, credentials, client or personal details.`;
 
 function main() {
@@ -210,7 +213,7 @@ function main() {
     try { size = statSync(d.transcript_path).size; } catch (err) { if (err.code !== 'ENOENT') size = null; }
     writeFile(at('seen', `${sid}.json`), JSON.stringify({ id, size }));
     emit({ type: 'seen', session: sid, id, at: Date.now() });
-    process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: (rec.typed ? typedRules : spokenRules)(rec.mode, rec.sure) } }));
+    process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: (rec.typed ? rec.spoken ? talkedRules : typedRules : spokenRules)(rec.mode, rec.sure) } }));
     return;
   }
   const followed = existsSync(at('follow', sid)) || existsSync(at('follow-all'));

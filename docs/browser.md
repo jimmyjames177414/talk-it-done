@@ -12,16 +12,16 @@ For another browser, or when the address is used up or too old, run `scripts/scr
 
 Swipe with the mouse, and click where you would tap. The page keeps its shape and grows with the window.
 
-## What is there without voice
+## What is there without Home Assistant
 
 | There | Not there |
 |---|---|
-| Home, with [your day in numbers](my-day.md) if you give them | Everything that is spoken or heard |
+| Home, with [your day in numbers](my-day.md) if you give them | A wake word. Here you [hold a button](#talk-to-your-sessions) while you speak |
 | Sessions: each with its state, what you asked it last, and what it said last. In one of them a field to [type to it](#type-to-a-session) | The buttons that carry a session on, stop it or reopen it |
 | Agents, Clock, and Videos that `scripts/play-on-show` put there | Videos that start by themselves. A new one waits until you click it |
 | The cog, with both assistants. Just Rachel's home has three small films, those of the demo, until you have [her own](films.md) | Her short scenes, until you have them |
 
-**With Home Assistant set up as well** the page is that of the Show, with all its buttons. The field below it comes after `scripts/screen --typing on`. Voice has to be on for both, and the guard holds.
+**With Home Assistant set up as well** the page is that of the Show, with all its buttons. The field and the button to talk below it come after `scripts/screen --typing on`. Voice has to be on for both, and the guard holds.
 
 **One page at a time.** It is in the browser or on an Echo Show, not on both: `scripts/screen` takes it, `scripts/screen --remove` gives it back to the Show, and so does `scripts/show --address`.
 In two tabs the newer one has it, and the other one says so.
@@ -50,11 +50,11 @@ Click "Calls: off" above the page, then "Call me", and allow the notifications t
 ## What did I miss?
 
 The button above the page opens "While you were away": who needs you, what failed, what is done with one sentence each, what still works, and how many are idle. A click on one opens it.
-"Since" is the last time you were told, by this card or by voice. A card that you closed at once does not count, and its news comes again. The words "What did I miss?" or "Catch me up", typed to a session or as an answer to its question, open it too and go to no session.
+"Since" is the last time you were told, by this card or by voice. A card that you closed at once does not count, and its news comes again. The words "What did I miss?" or "Catch me up", typed or [spoken](#talk-to-your-sessions) to an open session, or typed as an answer to its question, open it too and go to no session.
 
 <img src="pictures/calls.png" width="640" alt="While you were away, since 2:10 PM. Garden planner needs you: it wants to run a command. Photo album is done: all 412 pictures have a day now. Website still works, and one session is idle.">
 
-By voice too. If it named questions, your next "yes" is sent to no session at first: the last question is said again by the session that asks it, and only a yes after that counts. The same for an answer to [a question with choices](#answer-its-question): it is read out with its choices first.
+An Echo reads it out, and so does this page when no session is open. If it named questions, your next "yes" is sent to no session at first: the last question is said again by the session that asks it, and only a yes after that counts. The same for an answer to [a question with choices](#answer-its-question): it is read out with its choices first.
 
 It is made on this PC from the last answers and costs no use of Claude. A session that has ended is not in it, and of one without a guard only the state is told.
 
@@ -89,6 +89,34 @@ With Home Assistant its mode and its Voice switch hold instead, and that mode ma
 
 It goes to the session the way a spoken request does, and that way [is not documented by Anthropic](../README.md#limits).
 
+## Talk to your sessions
+
+```bash
+scripts/speech                   # once: speech to text and a voice, about 1.5 GB, up to 20 minutes. No graphics card needed
+```
+
+Then hold the button **Hold to talk** below the page, speak, and let go. The space bar does the same while the field is empty or not in use. The browser asks once whether the page may use the microphone.
+
+<img src="pictures/talk-page.png" width="640" alt="The home page with Just Rachel and her cows. Below it the button to hold, a line with the words: Website, two things are left, the contact page, and a last look at the menu on a phone. Two boxes: Let me read it first, Read answers aloud.">
+
+- **With a session open** your words go to that session, word for word, as if you had typed them. That is the one that was open when you began to speak. When another one is open by the time they are written down, nothing is sent: your words
+  stand in its field, and the page says whom Enter would send them to.
+- **On every other page** they work as on an Echo, without a wake word: "What sessions are running?", "Tell menu to list the open bugs", "Switch to website", "Read your last response". All of it: [What you can say](../README.md#what-you-can-say). "Switch to website" also changes whom an Echo speaks to, as if you had said it there. Such a request has 1000 characters at most.
+  A longer one is not sent and stays there for you to make it shorter.
+- **The answer is read out** in short pieces, and the words stand beside the button. Escape or a click stops it. It reads only what you asked for from this page, also what you typed. The box "Read answers aloud" switches it off, and this browser remembers that.
+- **"Let me read it first"** puts your words into the field, to mend and send them yourself.
+- Escape throws it away, while you hold and also while it is written down. When something was not sent, the page says why.
+- **A minute is the longest.** Then the microphone goes out, and what it heard is not sent by itself: it stands there for you to read and send. When the microphone dies while you speak, as when a headset is pulled out, nothing of it is sent.
+- **A spoken yes does not count here**, only a click on Yes. While a question of a session waits, nothing that you say goes to that session, whatever the words are. They stand in its field, the question stays, and you click Yes or No, or read
+  your words and press Enter. Words that you type and send there are an answer like any other, and take the question away.
+- **Nor does your voice answer [a question with choices](#answer-its-question) here.** Your words stand in the field of that question, and you click a choice, or read them and press Enter.
+- When a question for your Yes comes up after something you said while no session was open, its session opens by itself. While you mend words on the home page it waits until they are sent or thrown away.
+- **The voice does not say everything in a question.** Code, paths and tables are left out, and then it says that part of the question can only be read on the page. The page shows it whole.
+- **A video stands still** when you press the button, and goes on when you start it again. While one plays nothing that is heard becomes a request, only what steers it, such as "pause the video".
+
+It goes by the same mode as typing, and `scripts/screen --typing off` ends both. Your sound stays on this PC: [docs/safety.md](safety.md#when-you-talk-on-the-page). It understands and speaks English only.
+Another voice: `scripts/speech --voices`.
+
 ## Answer its question
 
 Sometimes a session stops with a question and a few choices. Open that session: the question stands below the page with every choice, in place of the field.
@@ -111,9 +139,9 @@ the question may no longer be seen at the PC while the hook waits. Then take the
 - Only with the key, 43 random signs in `~/.config/talk-it-done/screen.json`, which only you can read. It never stands in an address, in the browser's history or in
   a terminal. The address that `scripts/screen` prints has a code behind the `#`, the part that a browser sends to nobody. The page trades the code for the key and keeps the key in this browser.
   The code works once and for 15 minutes, and this PC keeps only its hash.
-- Whoever uses your user account on this PC, or this browser, can see it, and type to your sessions. A new key: `scripts/screen --remove`, then `scripts/screen`.
+- Whoever uses your user account on this PC, or this browser, can see it, and type or talk to your sessions. A new key: `scripts/screen --remove`, then `scripts/screen`.
 - Other web pages in the same browser are refused, also when they come from another program on this PC.
-- Names, answers, what you type and the key go into no log. For "What did I miss?" this PC keeps the id of a session, when it finished, whether it failed and whether you had asked for it, and no words.
+- Names, answers, what you type or say and the key go into no log. For "What did I miss?" this PC keeps the id of a session, when it finished, whether it failed and whether you had asked for it, and no words.
 
 ## If something is wrong
 
@@ -123,6 +151,8 @@ the question may no longer be seen at the PC while the hook waits. Then take the
 - *Only its state is shown, because its guard has not checked in.* The session was open before `scripts/install`, or it runs an older Claude Code. Type something in its terminal once, or restart it.
 - *No word came back whether it was taken.* Look at the session first, then send it again: `scripts/doctor` says what is wrong.
 - *A session has a question, and the page does not show it.* `scripts/doctor` says whether the hook for questions is there. After an update of Talk It Done run `scripts/install` once.
+- *The button says that no program is there.* `scripts/speech` puts it there. When it was there already, `scripts/doctor` says what is wrong.
+- *The microphone does not open.* Allow it for this page, beside its address. In Windows also under Settings, Privacy & security, Microphone.
 - *A session is not on the list.* The same as for voice: [What can go wrong](../README.md#set-it-up).
 
 ## Take it away

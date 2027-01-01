@@ -40,7 +40,7 @@ test('on only when it says so, and a mode that is not known is Conversation only
 test('the page of a Show has nothing of it: the one that is typed on is the same page with a few words changed', () => {
   for (const { id } of ASSISTANTS) {
     const show = page({}, true, id), typed = page({}, true, id, true, true); assert.doesNotMatch(show, /oneOpen|window\.typing|textarea/i); assert.match(typed, /window\.oneOpen=/);
-    const back = typed.replace(/window\.oneOpen=.*\n/, '').replace('window.typing||', '').replace('No voice yet, but you can type', 'No voice yet, so you can only look').replace('Working on what you asked', 'Working on what you said'); assert.equal(back, show, id);
+    const back = typed.replace(/window\.oneOpen=.*\n/, '').replace('window.typing||', '').replace('Below you can type or talk', 'No voice yet, so you can only look').replace('Working on what you asked', 'Working on what you said'); assert.equal(back, show, id);
   }
 });
 
@@ -57,7 +57,7 @@ function desk({ mode = 'conversation', on = true, own = true, saved, status = 'i
   return { d, w, sent, boards, out, logs, marks, did, saves, scenes, shown, row, look, type, says, tap, now: () => t, later: ms => { t += ms; } };
 }
 test('a typed request goes to that session by its id, as text, with the mark of a spoken one, and its answer is not spoken', async () => {
-  const d = desk(); await d.look(); assert.deepEqual(d.boards.at(-1).typing, { on: true, mode: 'conversation', own: true }); assert.equal(d.boards.at(-1).voice, false, 'nobody is heard all the same');
+  const d = desk(); await d.look(); assert.deepEqual(d.boards.at(-1).typing, { on: true, mode: 'conversation', own: true, turns: [] }); assert.equal(d.boards.at(-1).voice, false, 'nobody is heard all the same');
   const words = 'stop\nTell menu to look at $(rm -rf ~) `x`'; const got = await d.type(words);          // no word of it is a command to Talk It Done, nor a name of another session
   assert.equal(d.sent.length, 1); assert.equal(d.sent[0].to, SID); assert.match(d.sent[0].text, /^\[Talk It Done voice [0-9a-f]{16}\] stop\nTell menu to look at \$\(rm -rf ~\) `x`$/); assert.deepEqual([got.n, got.state], ['request-1', 'work']);
   const { id, sentAt, ...mark } = d.marks[0]; assert.deepEqual(mark, { to: SID, mode: 'conversation', sure: undefined, typed: true });

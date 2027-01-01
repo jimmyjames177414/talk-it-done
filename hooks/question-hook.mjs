@@ -17,7 +17,7 @@ import { SEAL, complete, follow, put, sound, started, wanted } from '../service/
 
 const STATE = process.env.TALK_IT_DONE_STATE || join(homedir(), '.local/state/talk-it-done'), DIR = join(STATE, 'questions');
 const CONFIG = process.env.TALK_IT_DONE_CONFIG || join(homedir(), '.config/talk-it-done/config.json');
-const LOOK_MS = 250, ALONE = 240, CLOSED = 20, ANSWER_MS = 30_000;      // so many looks in a row: a minute without the service, five seconds in which the session no longer waits
+const LOOK_MS = 250, ALONE = 240, CLOSED = 20, ANSWER_MS = 30_000, LATE_MS = 5000;      // so many looks in a row: a minute without the service, five seconds in which the session no longer waits
 const readJSON = p => { try { return JSON.parse(readFileSync(p, 'utf8')); } catch { return null; } };
 
 // The claude process this runs under: the first ancestor that is not a shell or node wrapper
@@ -42,8 +42,8 @@ function main() {
   function open() {
     if (!born || started(claude) !== born) return false;
     const { use, over } = look(); if (over) return false; if (use && use !== me.use) { me.use = use; put(at('json'), JSON.stringify(me)); }
-    // The transcript tells of every end that is known. This is for one that it does not tell
-    const status = readJSON(entry)?.status; if (status === 'waiting') { waited = true; closed = 0; } else if (waited && status) closed++;
+    // The transcript tells of every end that is known. This is for one that it does not tell, and for an answer at the PC that was there before this hook began: on a busy PC it may come late
+    const status = readJSON(entry)?.status; if (status === 'waiting') { waited = true; closed = 0; } else if (status && (waited || Date.now() - me.at > LATE_MS)) closed++;
     alone = wanted(DIR) ? 0 : alone + 1; return closed < CLOSED && alone < ALONE;
   }
   // Only what the service sealed for this very question, whole and new

@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createClaude, tooOld } from '../service/src/claude.mjs';
 import { createSessions } from '../service/src/sessions.mjs';
+import { createTalking } from '../service/src/talking.mjs';
 import { MODES, typingOf } from '../service/src/typing.mjs';
 import { reads } from './reads.mjs';
 import { CONFIG, HA_LOGIN, HA_UNITS, HEADSET_STATE, HEADSET_UNIT, SCREEN, SCREEN_UNIT, SHOW, SPEECH_UNITS, STATE, UNIT, answersQuestions, browserOf, brokerUrl, checkClaude, checkInbound, checkNode, checkSessions, checkTool, connected, fail, hookProblem, logins, parse, pass, readSettings, script, settingsOf, systemctl, tilde, toClipboard, unitFile, wait } from './lib.mjs';
@@ -51,8 +52,10 @@ async function showCheck() {
   return address ? [await portCheck('the Show', address, 16700, `Is the Show on? If it has a new address: ${script('show')} --address <the new one>`)] : [];
 }
 
-async function browserChecks(b) {
-  return b ? [await portCheck('the page in the browser', '127.0.0.1', b.port, `systemctl --user restart ${SCREEN_UNIT}, and journalctl --user -u ${SCREEN_UNIT} -n 30 says why. ${script('screen')} prints its address`)] : [];
+async function browserChecks(b, home) {
+  // To talk there, the two programs have to answer, whoever put them on this PC
+  const talk = b && typingOf(b, home) ? (await createTalking().ready()) : null, lacks = talk && [!talk.hears && 'speech to text', !talk.speaks && 'the voice'].filter(Boolean), have = SPEECH_UNITS.some(u => existsSync(unitFile(u)));
+  return b ? [...(!talk ? [] : [!lacks.length ? pass('you can talk on the page in the browser: speech to text and the voice answer') : (have ? fail : wait)(`you cannot talk on the page in the browser yet, or not hear the answer: ${lacks.join(' and ')} ${lacks.length > 1 ? 'do' : 'does'} not answer`, have ? `journalctl --user -u ${lacks[0] === 'the voice' ? SPEECH_UNITS[1] : SPEECH_UNITS[0]} -n 30 says why` : script('speech'))]), ...(talk && have && SPEECH_UNITS.some(u => existsSync(unitFile(u)) && !readFileSync(unitFile(u), 'utf8').includes('TMPDIR=%t')) ? [wait('each request lies in a file on the disk for a moment: the speech programs were set up by an older version', `${script('speech')}, once more`)] : []), await portCheck('the page in the browser', '127.0.0.1', b.port, `systemctl --user restart ${SCREEN_UNIT}, and journalctl --user -u ${SCREEN_UNIT} -n 30 says why. ${script('screen')} prints its address`)] : [];
 }
 
 // No headset, a call or music is no fault: it says why the headset does not listen now
@@ -113,7 +116,7 @@ async function main() {
   if (asked.length > 1) throw new Error('the clipboard holds one thing: copy them one at a time');
   if (asked.length) return copy(asked[0]);
 
-  const { url, checks } = configChecks(), hooks = hookChecks(), page = readJSON(SCREEN)?.browser, [broker, show, browser] = await Promise.all([brokerCheck(url), showCheck(), browserChecks(page)]);
+  const { url, checks } = configChecks(), hooks = hookChecks(), page = readJSON(SCREEN)?.browser, [broker, show, browser] = await Promise.all([brokerCheck(url), showCheck(), browserChecks(page, !!url)]);
   const all = [checkNode(), checkClaude(), checkTool('python3'), checkTool('tmux'), ...checks, ...homeChecks(), ...show, ...browser, ...headsetChecks(), broker, ...serviceChecks(url, page), ...checkSessions(createSessions()), ...hooks.checks, ...logins().map(checkInbound).filter(Boolean)];
   for (const c of all) console.log(`${c.state}  ${c.text}${c.fix ? `\n      ${c.fix}` : ''}`);
   const looks = page && !url && !existsSync(SHOW), lacks = r => !r.needed ? 'not set' : looks && r.voice && !(r.typing && typingOf(page)) ? 'not set up, needed for voice' : 'MISSING';      // looks: only the page in the browser is wanted so far

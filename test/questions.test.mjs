@@ -116,6 +116,9 @@ test('the hook ends by itself: answered in the terminal, told to end, and its se
   await until('it knows its number', () => { try { return JSON.parse(readFileSync(join(b.dir, `${n}.json`), 'utf8')).use === 'u1'; } catch { return false; } });
   line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'u1' }] } }); b.lay(n, { n, ts: Date.now(), answers: { 'Which database?': 'SQLite' } }); assert.deepEqual(await h.over, quiet, 'an answer that comes later is not given'); assert.deepEqual(b.files(), []);
   const c = hookBox(), k = c.start(); await c.file(); k.p.kill('SIGTERM'); assert.equal((await k.over).out, ''); assert.deepEqual(c.files(), []);
+  // Answered at the PC before the hook began: for it that is an answer from before, and only the session, which waits no more, tells that it is over
+  const l = hookBox(), past = d => appendFileSync(l.t, `${JSON.stringify(d)}\n`); past({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'u2', name: 'AskUserQuestion', input: { questions: [DB] } }] } }); past({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'u2' }] } });
+  const m = l.start({ wrap: ['python3', '-c', 'import subprocess,sys;sys.exit(subprocess.run(["sh","-c",sys.argv[1]]).returncode)'] }); mkdirSync(join(l.home, '.claude/sessions'), { recursive: true }); writeFileSync(join(l.home, `.claude/sessions/${m.p.pid}.json`), JSON.stringify({ status: 'busy' })); await l.file(); assert.deepEqual(await Promise.race([m.over, wait(25_000).then(() => 'it waits')]), quiet); assert.deepEqual(l.files(), []);
   // Under a program that is killed at once, as a session can be
   const d = hookBox(), g = d.start({ wrap: ['python3', '-c', 'import subprocess,sys;subprocess.run(["sh","-c",sys.argv[1]])'] }), { pid } = JSON.parse(readFileSync(join(d.dir, await d.file()), 'utf8')); g.p.kill('SIGKILL'); await until('it is gone too', () => !started(pid)); assert.deepEqual(d.files(), []);
 });
@@ -199,6 +202,18 @@ test('a question calls in the words that are spoken, without its secrets, and it
   const v = desk({ on: true }); await v.look(); await v.asks([Q('Welche Datenbank?', ['Postgres', 'SQLite'])]); assert.match(await v.hears(), /^Website asks something that is better read\./); assert.equal(calls(v)[0].text, 'It asks something that is better read.');
   // For a moment nobody knows what it wants: nobody is called with "It has a question" then
   const w = desk({ ha: false, on: true }); await w.look(); w.w.is[SID] = 'waiting'; await w.d.tick(); assert.deepEqual(calls(w).map(c => c.say), [null]);
+});
+test('spoken on the page nothing answers a question with choices, in no mode and in no words: it is given back for the field of that question', async () => {
+  for (const ha of [false, true]) for (const mode of ['act', 'supervised', 'conversation']) {
+    const d = desk({ ha, on: true, mode }); d.w.is[OTHER] = 'idle'; await d.look(); let k = 0; const turn = n => d.boards.at(-1).typing.turns.find(t => t.n === n), via = async (what, text, more) => { const n = `spoken-page-${mode}-${ha}-${++k}`; await d.look(20); await d.d[what]({ n, text, age: 5, ...more }); await wait(1); return turn(n); };
+    await via('onTalk', 'Switch to website'); const n = await d.asks([YESNO]);
+    for (const text of ['Yes', 'the first one', 'number two', 'No', 'my answer is neither', 'Look at the footer', 'Tell website yes', 'Okay, go on']) for (const [what, more] of [['onType', { id: SID, spoken: true }], ['onTalk', {}]]) {
+      const r = await via(what, text, more); assert.deepEqual([r.state, r.back, r.session, r.choice], ['failed', r.n, SID, true], `${mode} ${what} ${text}`); assert.match(r.say.join(' '), /^Website: a question waits\. Click a choice, or read your words below it and press Enter\.$/); assert.equal(d.open(n), 'open'); assert.deepEqual([d.sent, d.holds], [[], []]);
+    }
+    // After a summary too, for a session that was not chosen; and another one is not held up
+    await via('onTalk', 'Switch to menu'); assert.match((await via('onTalk', 'What did I miss?')).say.join(' '), /^Website needs you: it asks: Do you want tabs\?/); for (const text of ['Yes', 'number two']) { assert.equal((await via('onTalk', text)).session, SID, text); assert.deepEqual([d.open(n), d.sent], ['open', []]); await via('onTalk', 'What did I miss?'); }
+    await via('onTalk', 'Tell menu to list the bugs'); assert.equal(d.sent.length, 1); await d.tap('answer', { n, choices: [{ picks: [0], own: '' }] }); assert.deepEqual(d.store.get(n).sent, { 'Do you want tabs?': 'Yes' }, 'a click does');
+  }
 });
 test('two questions one after the other, by voice, and only then it is sent', async () => {
   const d = desk(); await d.look(); const n = await d.asks([DB, TOPS]); assert.match(await d.hears(), /^Website asks 2 things\. First: which database\?/); const r = await d.say('one'); assert.match(r.speech, /^Postgres\. Next: which toppings\? One, Nuts\./); assert.equal(r.listen, true); assert.equal(d.open(n), 'open');
@@ -295,7 +310,7 @@ test('on the page: a click answers, "it goes on" comes from the transcript, the 
   // Even when the question itself was about deleting
   const about = s.asks([Q('Delete a?', ['Yes, delete it', 'No'])]); await until('the question', () => tab(PANEL)); await wait(900); await h.click(CHOICE(0)); await about.over; assert.equal(await s.does('Bash', { command: 'rm a' }), 'deny'); assert.match(await s.reason('Bash', { command: 'rm a' }), /Needs yes: delete/);
   // The PC is first
-  const two = s.asks([DB]); await until('the question', () => tab(PANEL)); two.pc({ 'Which database?': 'Postgres' }); assert.equal(await two.over, null); await says(/^It was answered at the PC\.$/); const three = s.asks([DB]); await until('the question', () => tab(PANEL)); three.pc(null); assert.equal(await three.over, null); await says(/^It was closed at the PC/); assert.deepEqual(b.left(), []);
+  const two = s.asks([DB]); await until('this question', () => tab(`${PANEL}&&document.querySelector('#type .qt').textContent==='Which database?'`)); two.pc({ 'Which database?': 'Postgres' }); assert.equal(await two.over, null); await says(/^It was answered at the PC\.$/); const three = s.asks([DB]); await until('the question', () => tab(PANEL)); three.pc(null); assert.equal(await three.over, null); await says(/^It was closed at the PC/); assert.deepEqual(b.left(), []);
   // Two in one, with several choices and own words, back and forth
   const four = s.asks([DB, TOPS]); await until('the question', () => tab(PANEL)); await wait(900); await h.click(CHOICE(0)); await until('the second', async () => /toppings/.test(await tab("document.querySelector('#type .qt').textContent"))); assert.equal(await tab(`${GO}.disabled`), true); await wait(900); await h.click("document.querySelector('#type .qf button')"); await wait(900); await h.click(CHOICE(1)); await wait(900); await h.click(CHOICE(0)); await h.click(CHOICE(2)); await h.click(CHOICE(1)); await h.click(CHOICE(1)); assert.equal(four.child.exitCode, null);
   await h.click(OWN); await h.text('and figs'); assert.match(await tab("document.querySelector('#type .qw').textContent"), /^Own words count like a request typed here/); await h.click(GO); assert.deepEqual((await four.over).decision.updatedInput.answers, { 'Which database?': 'SQLite', 'Which toppings?': 'Nuts, "Salt, coarse", and figs' }); await says(/^SQLite; Nuts, Salt, coarse, and figs\. It goes on\.$/);

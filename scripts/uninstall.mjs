@@ -56,7 +56,7 @@ function main() {
   if (existsSync(ROOT)) console.log(`Kept: ${tilde(ROOT)}: programs, voices, videos, films${existsSync(join(ROOT, 'home-assistant')) ? `, and a Home Assistant with what you entered there${opt.purge ? '. This PC no longer has its login, so a new install cannot use it' : ''}` : ''}. To delete all of it: rm -r ${tilde(ROOT)}`);
   if (!steps) console.log('There was nothing left to remove on this PC.');
 
-  if (first.length) console.log(`The parts for an Echo without Alexa, or for a headset, are still there. ${first.join(', then ')} takes them out${HA_UNITS.some(u => existsSync(unitFile(u))) ? '. Do that before the next line' : ''}.`);
+  if (first.length) console.log(`The parts that hear and speak, or those for an Echo or a headset, are still there. ${first.join(', then ')} takes them out${HA_UNITS.some(u => existsSync(unitFile(u))) ? '. Do that before the next line' : ''}.`);
   if (HA_UNITS.some(u => existsSync(unitFile(u)))) console.log('Home Assistant still runs on this PC. scripts/home-assistant --remove stops it.');
   if (!existsSync(join(ROOT, 'home-assistant'))) console.log(`
 In Home Assistant, remove these by hand:

@@ -1,10 +1,11 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Talk It Done</title><style nonce>
 html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{position:absolute;left:0;top:0;width:960px;height:455px;border:0;transform-origin:0 0}
-#says{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);box-sizing:border-box;width:min(560px,92vw);padding:18px 24px;border-radius:16px;background:#2c3264;color:#fff6e4;font:20px/1.45 system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #ffd37a}#says:empty{display:none}#type{position:fixed}
+#says{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);box-sizing:border-box;width:min(560px,92vw);padding:18px 24px;border-radius:16px;background:#2c3264;color:#fff6e4;font:20px/1.45 system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #ffd37a}#says:empty{display:none}#type,#talk{position:fixed}
 {{typing.css}}
+{{talk.css}}
 {{ask.css}}
 {{calls.css}}
-</style></head><body><div id="bar"></div><iframe id="page" title="Your Claude Code sessions" sandbox="allow-scripts allow-same-origin"></iframe><div id="type" hidden></div><div id="says" role="status"></div><script>
+</style></head><body><div id="bar"></div><iframe id="page" title="Your Claude Code sessions" sandbox="allow-scripts allow-same-origin"></iframe><div id="type" hidden></div><div id="talk" hidden></div><div id="says" role="status"></div><script>
 // The frame around the page of the Show: it asks the PC what to do next (service/src/browser.mjs), does it in the page, and tells what came of it.
 // After the # of the address, which a browser sends to nobody, stands a code that works once. It is traded for the key, and the key is kept in this browser for this address only
 const F=document.getElementById('page'),tab=crypto.randomUUID(),says=t=>{const e=document.getElementById('says');if(e.textContent!==t)e.textContent=t},wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -17,12 +18,20 @@ addEventListener('hashchange',()=>location.reload());       // the address with 
 {{calls.js}}
 // Above the page: "What did I miss?", and whether and how it calls
 const calls=callPanel(document.getElementById('bar'),{frame:()=>F.contentWindow});
-// Below the page stands the field for a session that is open in full. Its height never changes, so nothing moves while somebody types
-const T=document.getElementById('type'),fit=()=>{const low=T.hidden?0:typing.high,top=calls.high,s=Math.min(innerWidth/960,Math.max(120,innerHeight-low-top)/455),y=top+Math.max(0,(innerHeight-low-top-455*s)/2),w=Math.min(innerWidth,Math.max(960*s,760));F.style.transform=`translate(${(innerWidth-960*s)/2}px,${y}px) scale(${s})`;
-  Object.assign(T.style,{left:(innerWidth-w)/2+'px',top:y+455*s+'px',width:w+'px',height:low+'px'})};
+{{talk.js}}
+// Below the page stands the field for a session that is open in full, and below that the button to talk. Their heights never change while somebody types or speaks, so nothing moves. Only a question with choices takes more room
+const T=document.getElementById('type'),K=document.getElementById('talk'),fit=()=>{const high=T.hidden?0:typing.high,low=high+(K.hidden?0:talk.high),top=calls.high,s=Math.min(innerWidth/960,Math.max(120,innerHeight-low-top)/455),y=top+Math.max(0,(innerHeight-low-top-455*s)/2),w=Math.min(innerWidth,Math.max(960*s,760));F.style.transform=`translate(${(innerWidth-960*s)/2}px,${y}px) scale(${s})`;
+  Object.assign(T.style,{left:(innerWidth-w)/2+'px',top:y+455*s+'px',width:w+'px',height:high+'px'});Object.assign(K.style,{left:T.style.left,top:y+455*s+high+'px',width:w+'px',height:low-high+'px'})};
 // Its own way to the PC, with the key and only from the tab that has the page. -> '' when it is on its way, else why not
-const typing=typingPanel(T,{frame:()=>F.contentWindow,room:()=>fit(),own:t=>calls.typed(t),async say(d){const r=await fetch('/say',{method:'POST',headers:{authorization:`Bearer ${key}`,'content-type':'application/json'},body:JSON.stringify({tab,...d}),signal:AbortSignal.timeout(8000)});
-  if(r.status===409)return'Another tab has the page now, or it is just coming back. Nothing was sent.';if(!r.ok&&r.status<500)return'This page may not send. Nothing was sent.';if(!r.ok)throw 0;return(await r.json()).no}});
+const AWAY='Another tab has the page now, or it is just coming back. Nothing was sent.',ask=(path,d,signal)=>fetch(path,{method:'POST',headers:{authorization:`Bearer ${key}`,'content-type':'application/json'},body:JSON.stringify({tab,...d}),signal});
+async function say(d){if(d.do==='type')talk.asked(d.n,d.spoken&&d.text);const r=await ask('/say',d,AbortSignal.timeout(8000));
+  if(r.status===409)return AWAY;if(!r.ok&&r.status<500)return'This page may not send. Nothing was sent.';if(!r.ok)throw 0;return(await r.json()).no}
+const typing=typingPanel(T,{frame:()=>F.contentWindow,room:()=>fit(),own:t=>calls.typed(t),say,board:b=>talk.board(b),moved:id=>talk.moved(id)});
+// The sound goes to the PC and its words come back; the words of an answer go there and its sound comes back
+const talk=talkPanel(K,{frame:()=>F.contentWindow,room:()=>fit(),own:t=>calls.typed(t),typing,say,mic:openMic,
+  async ready(){const r=await ask('/ears',{},AbortSignal.timeout(8000));if(!r.ok)throw 0;return r.json()},
+  async hear(sound,signal){const r=await fetch('/hear',{method:'POST',headers:{authorization:`Bearer ${key}`,'content-type':'audio/wav','x-tab':tab},body:sound,signal:AbortSignal.any([AbortSignal.timeout(100000),signal])});if(r.status===409)return{no:AWAY};if(!r.ok)throw 0;return r.json()},
+  async voice(text,signal){const r=await ask('/voice',{text},signal);if(r.status===409)return{no:'Another tab has the page now, so it is not read out here.'};if(!r.ok)throw 0;return r.headers.get('content-type')==='audio/wav'?{sound:await r.arrayBuffer()}:r.json()}});
 addEventListener('resize',fit);fit();
 // The page allows only scripts that carry its number of today, so what the PC wants done goes in as one of these
 function run(code){try{const w=F.contentWindow,d=F.contentDocument,s=d.createElement('script');s.nonce=d.querySelector('script').nonce;w.came=undefined;s.textContent=`window.came=(${code}\n)`;d.body.append(s);s.remove();return String(w.came)}catch{return'undefined'}}
@@ -34,7 +43,7 @@ async function next(){
   if(r.status===401){says('This browser has no key to this page, or the code in the address was used already or is too old. Run scripts/screen on this PC again and open the address that it prints.');return false}
   if(r.status===409){moved=true;calls.lost();says('This page is open in another tab. It comes back here when you click here.');return false}
   if(!r.ok)throw 0;const c=await r.json(),lag=Date.now()-c.now;lags=[...lags.slice(-4),lag];take=false;got=null;missed=0;says('');
-  if(c.do==='page'){const there=new Promise(r=>{F.onload=r});F.contentWindow.location.replace(c.src);await Promise.race([there,wait(10000)]);typing.loaded();calls.loaded()}
+  if(c.do==='page'){const there=new Promise(r=>{F.onload=r});F.contentWindow.location.replace(c.src);await Promise.race([there,wait(10000)]);typing.loaded();talk.loaded();calls.loaded()}
   // One that this tab slept over is not done any more: it took much longer than the last ones did. The two clocks need not agree
   if(c.do==='run'&&lag-Math.min(...lags)<c.ms)got={id:c.id,data:run(c.code)};
   calls.look();       // here, and by no timer: in a tab behind others those run once a minute

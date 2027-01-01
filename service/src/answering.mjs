@@ -72,8 +72,8 @@ export function createAnswers({ store, claude, enabled, acts, typed, mode, wake,
   // Nothing is sent, and the question is asked once more with its numbers
   const part = (q, key) => { const h = halves.get(key), i = half(q, key).length; if (i) h.until = now() + NEXT_MS; hears(q.n, key); return aloud(q.questions[i], wake); }, HOW = 'Say its number, or say, my answer is, and then your own words.';
   const again = (q, key) => say(`I did not catch which one, so nothing was sent. ${part(q, key)} ${HOW}`, { listen: true }), repeat = (q, name, key) => say(`${cap(name)} asked: ${low(part(q, key))} ${HOW}`, { listen: true });
-  // Something was said that names no session. It is an answer only when it clearly is one of the choices, and only to what this Echo read out, or to the session the user speaks to. null: it is none
-  async function said(text, c, { key, check, sessions, all, current }) {
+  // Something was said that names no session. lay(session): for words that answer nothing from where they were said, as on the page in the browser. It is an answer only when it clearly is one of the choices, and only to what this Echo read out, or to the session the user speaks to. null: it is none
+  async function said(text, c, { key, check, sessions, all, current, lay }) {
     if (!['prompt', 'select', 'ask'].includes(c.kind) || c.sure || check && YN.test(text)) return null;
     const mine = store.list().filter(q => open(q.session) === q && now() - Math.max(heard.get(q.n)?.[key] ?? -Infinity, told.get(q.n) ?? -Infinity) < HEARD_MS), own = current && open(current.id);
     // A yes or a no is for what was heard last, and not for a question from before that
@@ -81,7 +81,7 @@ export function createAnswers({ store, claude, enabled, acts, typed, mode, wake,
     const at = q => q.questions[half(q, key).length], clear = all4.filter(q => choiceOf(text, at(q), wake)), fit = clear.length ? clear : all4.filter(q => unclear(text, at(q), wake)); if (!fit.length) return null;
     if (c.kind === 'select' && [...all.values()].some(n => n === c.name)) return null;      // "use menu", and there is a session menu
     if (fit.length > 1) return say(`${cap(['', '', 'two', 'three', 'four'][fit.length] || String(fit.length))} sessions ask something, so nothing was sent. Say, tell ${all.get(fit[0].session)}, and then your answer.`);
-    const s = sessions.find(s => s.id === fit[0].session); return s ? await spoken(fit[0], s, all.get(s.id), key, text) || again(fit[0], key) : null;
+    const s = sessions.find(s => s.id === fit[0].session); return s ? lay ? lay(s) : await spoken(fit[0], s, all.get(s.id), key, text) || again(fit[0], key) : null;
   }
   // It was said to this session, which waits. named: the user said its name. null: there is no question that is known here
   async function to(s, text, name, key, named) {
