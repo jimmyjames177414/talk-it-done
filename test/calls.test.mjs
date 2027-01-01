@@ -129,6 +129,11 @@ for (const [where, key] of [['an Echo', 'kitchen'], ['a phone', 'app:phone']]) t
   const at = await open2(key, { blue: 'The menu is blue now.' }); at.is(W, 'waiting', { waitingFor: 'permission prompt', tool: 'Bash' }); await at.ask('What did I miss?', key); assert.match(await at.yes(), /^Website is waiting for you at the PC.*Nothing was sent\.$/); assert.ok(!at.marks.has(G));
   const on = await open2(key); await on.ask('What did I miss?', key); on.w.last[M] = 'It is green now.'; assert.equal(await on.yes(), 'Menu has gone on since it asked that, so your yes was not sent.'); assert.ok(!on.sent(M));
 });
+for (const key of ['app:phone', 'kitchen']) test(`a yes after another session was read out goes to no older question: ${key}`, async () => {
+  for (const words of ['The menu is blue now, all of it.', BLUE]) {
+    const d = await open2(key, { blue: words }); await d.ask('Switch to menu', key); const r = await d.ask('Read your last response', key); if (key === 'kitchen') d.plays(); else assert.ok(r.speech.includes(words)); assert.equal(await d.yes(), 'Website asked: Shall I delete the notes? If you mean that, wake me and say yes once more.'); assert.equal(d.sure(), undefined); assert.equal(await d.yes(), 'Sent to website.'); assert.deepEqual(d.sure(), ['delete']);
+  }
+});
 test('the same after a long summary in pieces, and when the first question is spoken only after the summary was asked for', async () => {
   const d = await open2('kitchen', { blue: `Spoken: ${LONG.slice(0, 108)}, ${BLUE.toLowerCase()}` }); d.is(G, 'waiting', { waitingFor: 'x', tool: 'AskUserQuestion', question: LONG.slice(0, 130) }); assert.equal((await d.ask('What did I miss?')).silent, true); assert.ok(d.last().pieces.length > 1); d.plays(); assert.match(await d.yes(), /^Menu asked: /); assert.equal(d.sure(), undefined); assert.ok(!d.sent(M));
   const e = await open2('kitchen', { blue: `Spoken: ${LONG.slice(0, 108)}, ${BLUE.toLowerCase()}`, hears: false }); e.is(G, 'waiting', { waitingFor: 'x', tool: 'AskUserQuestion', question: LONG.slice(0, 130) }); await e.ask('What did I miss?'); const sum = e.last(); e.plays(e.first); e.plays(sum); assert.match(await e.yes(), /^Menu asked: /); assert.equal(e.sure(), undefined);

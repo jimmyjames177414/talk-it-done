@@ -425,6 +425,8 @@ window.videos=l=>{shelf=arr(l).filter(v=>v&&/^[\w-]{1,100}$/.test(v.id)).map(v=>
 window.playVideo=(id,auto)=>{if(!shelf.some(v=>v.id===id))return false;const talks=cur!=='resting'&&!working;curtain();closeSet();stay=0;hush();seen[id]=1;try{localStorage.seen=JSON.stringify(seen)}catch(_){}player('videos/'+id+'.mp4');const v=$('v');v.auto=!!auto;if(talks||asked)v.cmd('hold');refresh('videos');return true};
 // A video that was held goes on once nobody speaks or asks
 function goOn(){const v=$('v');if(v&&!covered()&&(cur==='resting'||working))v.cmd('release')}
+// For pick.js: the session that is open in full and seen. keep: the user is busy with it
+window.oneNow=keep=>{if(keep){touched=now();arm()}return at===SES&&!over&&!drag?one:''};
 window.openPage=p=>{const n=p==='today'||p==='past'?VID:p==='sessions'?SES:p==='agents'?AGE:0;if(!n)return false;curtain();closeSet();if($('v'))$('v').cmd('stop');if(n===VID){tab=p==='past'?1:0;vp=0}else firstList();
  if(!covered()&&!loud){stay=0;settle()}
  // While she is in, this is where the user comes back to; under an answer or a question the page changes unseen

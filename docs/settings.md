@@ -8,6 +8,8 @@
 | Hours of the little scenes, and of the loaded voice | 07:00 to 23:00 | `scripts/settings --hours 06:30-22:00` |
 | Hours of Voice, its switch, quiet hours | 07:00 to 23:00 | Home Assistant, dashboard Talk It Done |
 | What a spoken request may do | read only | Home Assistant, Mode |
+| Answering a session's question by voice or on a Show | off | Home Assistant, Mode: only in "Acts without a yes" ([safety.md](safety.md#questions-with-choices)) |
+| Answering it on the page in the browser | on while typing is on | `scripts/screen --typing off` |
 | What is announced | everything of the sessions you spoke to | Home Assistant, Notifications |
 | What may call you from [the page in the browser](browser.md#it-calls-you) | all | With Home Assistant its Notifications. Without it `scripts/settings --notifications all`, `finished` (only what is done), `attention` (only what needs you) or `silent` |
 | Quiet hours, when nothing calls you there | none | With Home Assistant its quiet hours. Without it `scripts/settings --quiet-hours 22:00-07:00`, or `none` |

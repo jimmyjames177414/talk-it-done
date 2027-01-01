@@ -38,10 +38,18 @@ export async function pretendSession(home, { id = '11111111-0000-4000-8000-00000
     });
   });
   await new Promise(r => server.listen(sock, r));
-  return { id, got, outs, hook, is, status: () => status, named: next => { label = next; is(status); }, uncheck() { checked = false; writeFileSync(join(state, 'checkin', `${id}.json`), '{}'); },
+  return { id, got, outs, hook, file: at(file), is, status: () => status, named: next => { label = next; is(status); }, uncheck() { checked = false; writeFileSync(join(state, 'checkin', `${id}.json`), '{}'); },
     does: async (tool_name, tool_input) => { const r = await hook('PreToolUse', { tool_name, tool_input }); return r?.permissionDecision || (r?.blocked ? 'blocked' : 'free'); }, reason: async (tool_name, tool_input) => (await hook('PreToolUse', { tool_name, tool_input }))?.permissionDecisionReason,
     // The end of a turn, with what it wrote
     async says(text) { line({ type: 'assistant', message: { model: 'claude-opus-5-6', content: [{ type: 'text', text }] } }); await hook('Stop', { last_assistant_message: text }); line({ type: 'system', subtype: 'turn_duration' }); is('idle'); },
+    // It asks with choices: the question stands in its terminal, and the real question hook waits beside it. -> { child, over: what the hook gave, pc(answers): answered there, or closed with null }
+    asks(questions) {
+      const use = `toolu_${Math.random().toString(16).slice(2)}`; line({ type: 'assistant', message: { content: [{ type: 'tool_use', id: use, name: 'AskUserQuestion', input: { questions } }] } }); is('waiting', { waitingFor: 'input needed' });
+      const child = spawn('sh', ['-c', entry('PermissionRequest').hooks[0].command], { env: { HOME: home, PATH: process.env.PATH }, stdio: ['pipe', 'pipe', 'ignore'] }); let out = '', done = false; child.stdout.on('data', d => { out += d; });
+      const pc = answers => { if (done) return false; done = true; line({ type: 'user', toolUseResult: answers ? { questions, answers } : 'closed', message: { content: [{ type: 'tool_result', tool_use_id: use, is_error: !answers, content: JSON.stringify(answers) }] } }); is('busy'); return true; };
+      child.stdin.on('error', () => {}).end(JSON.stringify({ session_id: id, hook_event_name: 'PermissionRequest', tool_name: 'AskUserQuestion', tool_input: { questions }, transcript_path: at(file), cwd: '/work/zebra' }));
+      const over = new Promise(r => child.on('close', () => { const o = out ? JSON.parse(out).hookSpecificOutput : null; if (o) pc(o.decision.updatedInput.answers); r(o); })); return { child, over, pc };
+    },
     // The person at the keyboard of its terminal
     async types(text) { line({ type: 'user', origin: { kind: 'human' }, message: { content: text } }); await hook('UserPromptSubmit', { prompt: text }); }, record: () => { try { return JSON.parse(readFileSync(join(state, 'voice', `${id}.json`), 'utf8')); } catch { return null; } },
     close: () => new Promise(r => server.close(r)) };

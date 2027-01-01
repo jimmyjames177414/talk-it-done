@@ -11,7 +11,7 @@ import { COATS } from './assistants.mjs';
 import { COW, LIGHTS, cowFilms, films } from './scenes.mjs';
 import { FILMS, SHELF } from './videos.mjs';
 
-const OUTER = readFileSync(join(import.meta.dirname, 'show/browser.html'), 'utf8').replace(/\{\{((?:typing|calls)\.\w+)\}\}/g, (_, f) => readFileSync(join(import.meta.dirname, 'show', f), 'utf8').trim()), HOLD_MS = 25_000, LOAD_MS = 15_000, MOST = 100_000;
+const OUTER = readFileSync(join(import.meta.dirname, 'show/browser.html'), 'utf8').replace(/\{\{((?:typing|ask|calls)\.\w+)\}\}/g, (_, f) => readFileSync(join(import.meta.dirname, 'show', f), 'utf8').trim()), HOLD_MS = 25_000, LOAD_MS = 15_000, MOST = 100_000;
 const CLOSED = "default-src 'none'; base-uri 'none'; form-action 'none'";
 const POLICY = {
   outer: n => `${CLOSED}; script-src 'nonce-${n}'; style-src 'nonce-${n}'; connect-src 'self'; frame-src 'self'; frame-ancestors 'none'`,

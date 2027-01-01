@@ -11,7 +11,7 @@ import { createClaude, tooOld } from '../service/src/claude.mjs';
 import { createSessions } from '../service/src/sessions.mjs';
 import { MODES, typingOf } from '../service/src/typing.mjs';
 import { reads } from './reads.mjs';
-import { CONFIG, HA_LOGIN, HA_UNITS, HEADSET_STATE, HEADSET_UNIT, SCREEN, SCREEN_UNIT, SHOW, SPEECH_UNITS, STATE, UNIT, browserOf, brokerUrl, checkClaude, checkInbound, checkNode, checkSessions, checkTool, connected, fail, hookProblem, logins, parse, pass, readSettings, script, settingsOf, systemctl, tilde, toClipboard, unitFile, wait } from './lib.mjs';
+import { CONFIG, HA_LOGIN, HA_UNITS, HEADSET_STATE, HEADSET_UNIT, SCREEN, SCREEN_UNIT, SHOW, SPEECH_UNITS, STATE, UNIT, answersQuestions, browserOf, brokerUrl, checkClaude, checkInbound, checkNode, checkSessions, checkTool, connected, fail, hookProblem, logins, parse, pass, readSettings, script, settingsOf, systemctl, tilde, toClipboard, unitFile, wait } from './lib.mjs';
 
 const JOURNAL = 'journalctl --user -u talk-it-done -n 30 says why', SETUP = `${script('install')} --broker mqtt://<address of Home Assistant>:1883`;
 const readJSON = p => { try { return JSON.parse(readFileSync(p, 'utf8')); } catch { return null; } };
@@ -90,7 +90,7 @@ function hookChecks() {
   const without = new Set(), checks = [...new Set(['.claude', ...logins()])].map(l => {
     const more = l.startsWith('.claude-') ? ` --login ${l.slice(8)}` : '';
     let bad; try { bad = hookProblem(readSettings(settingsOf(l))); } catch (err) { bad = existsSync(settingsOf(l)) ? 'cannot be read as Claude Code settings' : 'none'; }
-    if (!bad) return pass(`~/${l} has the hook`);
+    if (!bad) return answersQuestions(readSettings(settingsOf(l))) ? pass(`~/${l} has the hook, and the one for questions`) : wait(`~/${l} has the hook, and not the one for questions: a session's question can be answered at the PC only`, `${script('install')}${more}`);
     without.add(l);
     if (bad !== 'none') return fail(`~/${l}/settings.json ${bad}`, bad.includes('disableAllHooks') ? 'Take disableAllHooks out of it' : `${script('install')}${more}`);
     return l === '.claude' ? fail('~/.claude has no hook', script('install')) : wait(`~/${l} has no hook, so its sessions are status only`, `If you want to speak to them: ${script('install')}${more}`);

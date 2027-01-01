@@ -44,7 +44,7 @@ const inScript = file => readFileSync(join(SHOW, file), 'utf8').trim().replace(/
 const picture = f => `data:image/webp;base64,${readFileSync(join(SHOW, `${f}.webp`)).toString('base64')}`;
 // The pages of the Show from left to right, as machine.js has them. A new one is a name more there, a section and a dot in show.html
 const ORDER = JSON.parse(/\bPAGES=(\[[^\]]*\])/.exec(readFileSync(join(SHOW, 'machine.js'), 'utf8'))[1].replaceAll("'", '"'));
-const showPage = (file, scenes) => readFileSync(join(SHOW, file), 'utf8').replace(/\{\{((?!assistants|wake|hours)[\w/-]+)\}\}/g, (_, f) => f === 'acts' && !scenes ? '' : f === 'machine' ? `${inScript('agents.js')}\n${inScript('machine.js')}\n${inScript('hold.js')}` : ['player', 'acts', 'round', 'loops', 'herd', 'clock'].includes(f) ? inScript(`${f}.js`) : picture(f));
+const showPage = (file, scenes) => readFileSync(join(SHOW, file), 'utf8').replace(/\{\{((?!assistants|wake|hours)[\w/-]+)\}\}/g, (_, f) => f === 'acts' && !scenes ? '' : f === 'machine' ? `${inScript('agents.js')}\n${inScript('machine.js')}\n${inScript('hold.js')}\n${inScript('pick.js')}` : ['player', 'acts', 'round', 'loops', 'herd', 'clock'].includes(f) ? inScript(`${f}.js`) : picture(f));
 // Loaded once, with the first numbers in it. After that the PC only calls its functions, so nothing flashes. It says itself whose page it is
 const own = readSettings(), word = w => w.replace(/(^|[ -])\p{L}/gu, l => l.toUpperCase());      // the wake word as it stands on the screen: letters only, see settings.mjs
 // voice: false when nothing can hear, and then the page neither offers nor says it.
@@ -379,6 +379,7 @@ async function main([mode, file]) {
   const typed = config.typing && (d => {
     const w = wish(d); if (!w) return 'That was not a request that can be sent. Nothing was sent.';
     if (!status()) return 'The program that talks to your sessions does not run, so nothing was sent. scripts/doctor says why.';
+    if (w.do === 'answer' && !existsSync(join(STATE, 'questions', `${w.n}.json`))) return 'That question is no longer open, so nothing was sent.';      // its hook waits no more
     const file = hand([w]); setTimeout(() => rmSync(file, { force: true }), 12_000).unref(); return '';
   });
   const browser = config.browser && await createBrowser({ port: config.browser.port, key: config.browser.key, typed, away: AWAY, opened: () => pollNow() }).catch(err => { console.error(err.code === 'EADDRINUSE' ? `port ${config.browser.port} is taken: scripts/screen --port takes another one` : `the page cannot be served: ${err.code || err.name}`); process.exit(1); });

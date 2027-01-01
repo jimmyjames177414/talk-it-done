@@ -10,6 +10,7 @@ import { createDesk } from './desk.mjs';
 import { seal, unseal } from './envelope.mjs';
 import { ACT, BOARD, CONFIG as SCREEN, DO, MOOD, PLAYING, SCREEN_DIR, SPOKEN, TAP, TURNS, browserNow } from './screen.mjs';
 import { createMedia } from './media.mjs';
+import { createQuestions } from './questions.mjs';
 import { sceneMs } from './scenes.mjs';
 import { settings } from './settings.mjs';
 import { CHANNEL, typingOf } from './typing.mjs';
@@ -66,7 +67,8 @@ const show = (you, text, check, seconds, n) => tell(SPOKEN, { you, text, check, 
 const pauses = createMedia({ log, ...(process.env.TALK_IT_DONE_PAUSE ? { command: () => JSON.parse(process.env.TALK_IT_DONE_PAUSE) } : {}) }), media = { ...pauses, ready: () => { if (existsSync(SCREEN_DIR)) pauses.ready(); } };
 // May the page be typed on, and in which mode? Read again each time: scripts/screen changes it
 const typing = () => { const b = browserNow(); return b && { on: false, mode: 'conversation', ...typingOf(b, voice), own: !voice }; };
-const desk = createDesk({ claude, typing, config: { ...config, ...settings(config) }, publish, show, mood, scene, board, turns, video, saved, media, save: s => writePrivate(file, JSON.stringify(s)), log });
+const store = createQuestions({ dir: join(STATE, 'questions'), secret: config.secret });      // what hooks/question-hook.mjs lays there
+const desk = createDesk({ claude, typing, store, config: { ...config, ...settings(config) }, publish, show, mood, scene, board, turns, video, saved, media, save: s => writePrivate(file, JSON.stringify(s)), log });
 
 let up = false;
 client.on('connect', () => {
@@ -96,18 +98,18 @@ function taps() {
     try {
       let t; try { t = readFileSync(join(SCREEN_DIR, f), 'utf8'); } finally { rmSync(join(SCREEN_DIR, f), { force: true }); }
       const page = browserNow(); t = page ? unseal(page.key, CHANNEL, t) : JSON.parse(t); if (!t) { log('a tap was refused: it is not sealed by the page'); continue; }
-      for (const { do: what, ...tap } of t.taps) { const age = tap.age + Date.now() - t.at; if (what === 'type') desk.onType({ ...tap, age }); else desk.onTap({ do: what, ...tap, age }); }
+      for (const { do: what, ...tap } of t.taps) { const age = tap.age + Date.now() - t.at; if (what === 'type') desk.onType({ ...tap, age }); else if (['answer', 'pick'].includes(what)) desk.onAnswer({ do: what, ...tap, age }); else desk.onTap({ do: what, ...tap, age }); }
     } catch (err) { if (err.code !== 'ENOENT') log(`a tap was not taken: ${err.code || err.name}`); }
   }
 }
 
 let busy = false;
-async function tick() { if (busy) return; busy = true; try { taps(); await desk.tick(); } catch (err) { log(`tick failed: ${err.message}`); } finally { busy = false; } }
+async function tick() { if (busy) return; busy = true; try { taps(); await desk.tick(); const h = desk.health(); store.on(h.typing || h.voice); } catch (err) { log(`tick failed: ${err.message}`); } finally { busy = false; } }
 setInterval(tick, 1500);
 setInterval(() => desk.state(true), 30_000);
 // For scripts/doctor: is the broker there, and did Home Assistant speak lately? Nothing about what was said.
 setInterval(() => writePrivate(join(STATE, 'status.json'), JSON.stringify({ at: Date.now(), pid: process.pid, broker: up, ...desk.health() })), 5000);
-let soon; watch(claude.eventsDir, () => { clearTimeout(soon); soon = setTimeout(tick, 40); });   // the hook wrote something
+let soon; for (const d of [claude.eventsDir, store.dir]) watch(d, (_, name) => { if (name === 'on' || name?.startsWith('on.')) return; clearTimeout(soon); soon = setTimeout(tick, 40); });   // a hook wrote something
 setInterval(() => { const l = claude.sessions(); if (l.fresh) claude.tidy(new Set(l.sessions.map(s => s.id))); }, 3_600_000);
-for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { client.publish(T('online'), 'offline', { qos: 1, retain: true }, () => client.end(false, {}, () => process.exit(0))); setTimeout(() => process.exit(0), 1500); });
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { store.on(false); client.publish(T('online'), 'offline', { qos: 1, retain: true }, () => client.end(false, {}, () => process.exit(0))); setTimeout(() => process.exit(0), 1500); });
 log(`talk-it-done started${voice ? '' : ', no voice yet: there is no broker'}${typing()?.on ? ', the page in the browser can be typed on' : ''}`);

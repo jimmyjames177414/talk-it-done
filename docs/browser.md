@@ -32,6 +32,7 @@ Click "Calls: off" above the page, then "Call me", and allow the notifications t
 
 - **"Needs you"**, two rising pairs of tones: a session waits in its terminal, asks for your yes, or failed. **"Done"**, a soft bell: a session finished.
 - The notification has the name of the session and a few words, such as "website needs you: It wants to run a command." A click on it brings the page to the front with that session open.
+- An answer on this page takes the call away too, like one in the terminal.
 - Not answered? It reminds you once, after five minutes. Settled, in its terminal or anywhere else? The notification goes away. There is one for each session at most.
 - The number in the title of the tab says how many call you.
 - While you use the page, you only get the sound.
@@ -49,11 +50,11 @@ Click "Calls: off" above the page, then "Call me", and allow the notifications t
 ## What did I miss?
 
 The button above the page opens "While you were away": who needs you, what failed, what is done with one sentence each, what still works, and how many are idle. A click on one opens it.
-"Since" is the last time you were told, by this card or by voice. A card that you closed at once does not count, and its news comes again. The words "What did I miss?" or "Catch me up", typed to a session, open it too and go to no session.
+"Since" is the last time you were told, by this card or by voice. A card that you closed at once does not count, and its news comes again. The words "What did I miss?" or "Catch me up", typed to a session or as an answer to its question, open it too and go to no session.
 
 <img src="pictures/calls.png" width="640" alt="While you were away, since 2:10 PM. Garden planner needs you: it wants to run a command. Photo album is done: all 412 pictures have a day now. Website still works, and one session is idle.">
 
-By voice too. If it named questions, your next "yes" is sent to no session at first: the last question is said again by the session that asks it, and only a yes after that counts.
+By voice too. If it named questions, your next "yes" is sent to no session at first: the last question is said again by the session that asks it, and only a yes after that counts. The same for an answer to [a question with choices](#answer-its-question): it is read out with its choices first.
 
 It is made on this PC from the last answers and costs no use of Claude. A session that has ended is not in it, and of one without a guard only the state is told.
 
@@ -65,7 +66,7 @@ Click Sessions, then one of them. Below the page stands a field for it. Enter se
 
 - **What became of it** stands above the field: that it was sent, that the session works on it, or in plain words why it was not taken. The answer stands on the page as text, with its file names and paths.
 - **A busy session** gets your request when it is free. Until then you can drop it. Only one waits: what you type after it stays in the field.
-- **A session takes nothing** while its guard has not checked in, or while it waits for you in its terminal. The page says so.
+- **A session takes nothing** while its guard has not checked in, or while it waits for you in its terminal. The page says so. [A question with choices](#answer-its-question) you can answer here.
 - When the program starts anew, what stands in the field stays. A request that waited is not sent then: the page says so and gives you its words back.
 
 What the session may do is the **mode**. Without Home Assistant you choose it in a terminal, and the page only shows it:
@@ -88,6 +89,22 @@ With Home Assistant its mode and its Voice switch hold instead, and that mode ma
 
 It goes to the session the way a spoken request does, and that way [is not documented by Anthropic](../README.md#limits).
 
+## Answer its question
+
+Sometimes a session stops with a question and a few choices. Open that session: the question stands below the page with every choice, in place of the field.
+
+<img src="pictures/question.png" width="640" alt="One session in full, and below it its question: which database should the website use? Three buttons, SQLite, Postgres and None yet, each with a line about it, a field for an answer in your own words, and a line that says that the question stands in the terminal too.">
+
+- **A click on a choice answers.** Where you may take several, choose them and click Send. Or write an answer of your own. Several questions come one after the other, and all go together at the end. Code or a drawing that belongs to a choice stands below it.
+- **It stands in the terminal of the session too**, and the first answer counts. If that was at the PC, the page says so. "It goes on" stands there only once the session has your answer.
+- If you are writing an answer in the terminal at that moment, the click here wins and what you wrote there is lost. What you go on typing there lands in the prompt of the session.
+- It works in every mode, as long as typing is on. An answer is [no yes to deleting, publishing or writing to a person](safety.md#questions-with-choices).
+- **Your own words count like a request typed here**, so the mode of this page holds for what follows, until you type in the terminal: in "Conversation only" the session may only read from then on. A click on a choice changes nothing of that kind.
+- **Only these questions.** When a session asks whether it may run a command or change a file, and when it shows a plan, you answer in its terminal.
+
+This rests on a hook that waits beside the question. That the question stands in the terminal meanwhile was seen with Claude Code 2.1.358, and its documentation does not promise it. If an update changes that,
+the question may no longer be seen at the PC while the hook waits. Then take the entry with `question-hook.mjs` out of `~/.claude/settings.json`: everything else goes on without it. A session that was open before the install may need a restart: that was not tried.
+
 ## Who can see it
 
 - Only this PC: the program listens on 127.0.0.1, and there is no setting for more.
@@ -105,6 +122,7 @@ It goes to the session the way a spoken request does, and that way [is not docum
 - *The program does not answer.* The page goes on by itself when it is back. `scripts/doctor` says what is wrong.
 - *Only its state is shown, because its guard has not checked in.* The session was open before `scripts/install`, or it runs an older Claude Code. Type something in its terminal once, or restart it.
 - *No word came back whether it was taken.* Look at the session first, then send it again: `scripts/doctor` says what is wrong.
+- *A session has a question, and the page does not show it.* `scripts/doctor` says whether the hook for questions is there. After an update of Talk It Done run `scripts/install` once.
 - *A session is not on the list.* The same as for voice: [What can go wrong](../README.md#set-it-up).
 
 ## Take it away

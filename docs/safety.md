@@ -16,6 +16,32 @@ for [what you type on the page in the browser](browser.md#type-to-a-session).
   ([onFailure](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails)). `scripts/install` and `scripts/doctor` check it, and a session that still runs an older one
   gets no requests.
 
+## Questions with choices
+
+A session can stop with a question and a few choices. It stands in its terminal, and it can be answered from elsewhere too: the first answer counts.
+
+| Where | When it counts |
+|---|---|
+| A click on the page in the browser | In every mode, while typing is on: whoever has the key of the page sits at this PC |
+| Own words on that page | The same, and then the guard holds as after a request typed there |
+| By voice, or a tap on an Echo Show | Only in "Acts without a yes", because anybody in the room can speak or tap |
+
+- **An answer is no yes.** Before an answer goes out by voice, by a tap on a Show, or in your own words from the page, the guard is laid over the rest of that turn, also when you typed the request in the terminal. After "Yes, delete it"
+  too it holds back the usual commands that delete, publish or write to a person, and the session has to ask for that yes. A yes you gave before ends with the answer. It holds until you type in the terminal of that session again, also
+  when the answer from there came too late. When the guard cannot be set, or has not checked in, nothing is sent.
+- **Own words from the page count like a request typed there**, so the mode of the page holds for what follows: in "Conversation only" the session may only read from then on. **A click on a choice of the page** counts like a key at the
+  PC: it sets no guard, and in a turn you typed in the terminal only Claude Code's own rules hold.
+- **Not by voice, and not on a Show:** a question that speaks of deleting, publishing, sending, paying or giving rights, in its words, its choices or what stands below them. It says that this one is answered on the page or at the PC.
+  The same for one that cannot be heard whole: with file names, code, a drawing beside a choice, or letters of another script. A Show also leaves out the buttons when a question does not fit on it with all its choices.
+- **That goes by a list of words, and it is a net with holes.** It is mostly English. It refuses many a harmless question, and one that hides what it is about gets through. What stands behind it is the guard, which has holes of its own.
+- **What you said has to be clear.** By voice a choice counts by its number, by its whole text, or by a part that fits no other choice. A choice with a word such as "not", "never" or "without" counts only by its number or its whole
+  text. A number that could be the place of one choice and stand in the text of another counts as neither. In doubt nothing is sent, and the question is asked again. It cannot tell a word that was heard wrong from one that was
+  meant.
+- **For Claude it is your own word.** It cannot see that an answer came by voice or from the page.
+- Only whole answers go out: to this very question, sealed, and once. If anything goes wrong, the question stays in the terminal.
+- When a session asks whether it may do something, or shows a plan, that is never answered from here.
+- While it is open, the question lies in a file in `~/.local/state/talk-it-done` that only you can read. No log has it, nor the answer.
+
 ## What you type on the page in the browser
 
 - It goes the way of a spoken request: through the same guard, in the same modes, with the same commands that wait for a yes, and the same holes. The guard holds from the first tool call until you type in the
@@ -37,7 +63,8 @@ for [what you type on the page in the browser](browser.md#type-to-a-session).
 - A notification of [the page in the browser](browser.md#it-calls-you) stands on your screen with the name of a session and a few of its words, cleaned like all that is spoken. That cleaning does not find every secret. Your system may show it on the lock screen and keep it in a list:
   that is up to its settings. A tick on the page hides names and words. The browser makes the notification itself, and nothing goes over the network for it.
 - A click on it only opens the session. It answers nothing and allows nothing.
-- A yes after "What did I miss?" allows nothing before the question itself was said again, because that summary can name the questions of several sessions.
+- A yes after "What did I miss?" allows nothing before the question itself was said again, because that summary can name the questions of several sessions. An answer to a question with choices is not taken either before it was read out with them,
+  unless you name the session. The same after the answer of another session that asks you something was read out.
 - "What did I miss?" can be asked by anybody who is heard, like "Read your last response".
 
 ## What stays on your PC, and what goes out

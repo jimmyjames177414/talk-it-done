@@ -61,6 +61,12 @@ function snapshot(home, dir = home) {
 const mode = p => (statSync(p).mode & 0o777).toString(8);
 const mine = text => Object.entries(JSON.parse(text).hooks || {}).flatMap(([event, groups]) => groups.filter(g => g.hooks.some(h => /voice-hook/.test(h.command))).map(g => ({ event, ...g })));
 
+test('the hook for questions goes in once, for that tool only, comes out again, and doctor says when it is missing', async () => {
+  const b = box({ settings: pretty({ ...SETTINGS, hooks: { ...SETTINGS.hooks, PermissionRequest: [{ matcher: 'AskUserQuestion', hooks: [bash('own.sh')] }] } }) }), was = readFileSync(b.file, 'utf8'), all = () => JSON.parse(readFileSync(b.file, 'utf8')).hooks.PermissionRequest, says = async () => (await b.run('doctor')).text; for (let i = 0; i < 2; i++) await b.run('install');
+  assert.deepEqual(all(), [{ matcher: 'AskUserQuestion', hooks: [bash('own.sh')] }, entry('PermissionRequest', `${REPO}/hooks/voice-hook.mjs`)]); assert.ok(all()[1].hooks[0].command.includes(`"${REPO}/hooks/question-hook.mjs"`)); assert.match(await says(), /^PASS {2}~\/\.claude has the hook, and the one for questions$/m);
+  const text = readFileSync(b.file, 'utf8'), d = JSON.parse(text); d.hooks.PermissionRequest.pop(); writeFileSync(b.file, pretty(d)); assert.match(await says(), /^WAIT {2}~\/\.claude has the hook, and not the one for questions/m); writeFileSync(b.file, text.replace('hooks/question-hook.mjs', 'gone/question-hook.mjs')); assert.match(await says(), /^WAIT {2}.*not the one for questions/m);
+  await b.run('install'); assert.equal(all().length, 2, 'an old one is replaced'); await b.run('uninstall'); assert.equal(readFileSync(b.file, 'utf8'), was);
+});
 test('install sets everything up, closed to other users', async () => {
   const b = box(), r = await b.run('install');
   assert.equal(r.code, 0, r.text);

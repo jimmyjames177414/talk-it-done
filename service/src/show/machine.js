@@ -99,6 +99,8 @@ window.playVideo=function(id,auto){if(!shelf.some(function(v){return v.id===id})
 player('videos/'+id+'.mp4');var v=$('v');v.auto=!!auto;if(busy||ques)v.cmd('hold');drawShelf();return true};
 // A video that was held goes on once nobody speaks or asks
 function goOn(){var v=$('v');if(v&&!front()&&(cur==='resting'||working))v.cmd('release')}
+// For pick.js: the session that is open in full and seen. keep: the user is busy with it
+window.oneNow=function(keep){if(keep){touched=now();arm()}return settled===SES&&x===SES&&!drag&&!covered()?one:''};
 window.openPage=function(p){var to={today:VID,past:VID,sessions:SES,agents:AGE}[p];if(to===undefined)return false;curtain();if($('v'))$('v').cmd('stop');if(to===VID){tab=p;drawShelf()}else firstList();
 // The user asked for the page, so the talk does not stay in front of it
 away=now()+10000;stayTo=0;settle();

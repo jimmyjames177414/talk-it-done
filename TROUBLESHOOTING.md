@@ -10,7 +10,7 @@ is `journalctl --user -u talk-it-done -n 50`. It never holds what you said or wh
 | "The PC is not connected" | The service is down, WSL is down, or the broker login is wrong | `systemctl --user status talk-it-done`, then `scripts/doctor` |
 | "The PC did not answer" | The service is up but busy or stuck | The log, then `systemctl --user restart talk-it-done` |
 | "I can only give you the status of ..." | That session's guard has not checked in | Type anything in that session, or restart it. If it never changes, `scripts/doctor` says why under "Running sessions": an older Claude Code, or an account that blocks hooks |
-| "... is waiting for you at the PC" | Claude wants a yes, or has a question | Answer it at the PC. Voice cannot |
+| "... is waiting for you at the PC" | Claude wants a yes, or has a question | Answer it at the PC. Voice can answer [some questions with choices](docs/safety.md#questions-with-choices), in "Acts without a yes" only |
 | "... has not confirmed yet" | Claude Code did not take the prompt within seven seconds | Look at the session. After two minutes Talk It Done gives up and says so |
 | "I could not reach ..." | The session takes no messages, or refuses them | `scripts/doctor`, lines "messages". Update Claude Code (`claude update`) and restart that session |
 | "I found no Claude Code sessions folder" | Claude Code has never run on this PC as this user | Start `claude` once in a terminal |

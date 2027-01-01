@@ -47,6 +47,13 @@ A new one, or a new page: [make-it-yours.md](make-it-yours.md).
 - A film runs behind the numbers all day. **How warm that makes a Show we have not measured.** If yours gets too warm, delete the folder `cow` of the films on the PC: then it is the yard again.
 - The films behind it are played by `service/src/show/loops.js`. `herd.js` beside it says which one comes next, and draws the herd.
 
+## A question with choices
+
+In "Acts without a yes" a session's question comes up for a minute after it was read out, with its choices as big buttons. Later it stands there when you open that session. Tap one, or say "Computer, the second one". A page that rests
+never shows it. One that does not fit with all its choices has no buttons, and says that it is answered at the PC. Which questions are not answered here: [safety.md](safety.md#questions-with-choices).
+
+<img src="pictures/choices.png" width="560" alt="Line Rachel's page with the question: which database should the website use? Three big buttons with numbers: SQLite, Postgres, None yet">
+
 ## The time in the sky
 
 <img src="pictures/clock.gif" width="640" alt="The home of Just Rachel with the time 12:04 PM large in the sky. A red pencil rubs out the 4 and draws a 5">

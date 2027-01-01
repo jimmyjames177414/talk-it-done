@@ -36,7 +36,7 @@ export function createCalls({ saved = {}, now = Date.now, keep = () => {} }) {
     end(id, { at, kind, asked = false, text = '' }) { ends.set(id, { at, kind, asked: !!asked, over: false, text }); keep(); },
     settle,
     gone(live) { let any = false; for (const id of ends.keys()) if (!live.has(id)) any = ends.delete(id); for (const id of waits.keys()) if (!live.has(id)) waits.delete(id); if (any) keep(); },
-    // What calls now. row(s) -> { name, asked, wants }: wants is what a session that waits at the PC wants. say(kind) -> may it be heard now: true, false, or null when nobody can tell yet
+    // What calls now. row(s) -> { name, asked, wants }: wants is what a session that waits at the PC wants, over: it has its answer, soon: what it wants is known in a moment. say(kind) -> may it be heard now: true, false, or null when nobody can tell yet
     // still(time) -> whether that lies in quiet hours, null when nobody can tell. quiet: it needs the user since quiet hours, and calls when they end. Its ten minutes begin then
     list(sessions, row, say, still = () => false) {
       const may = (x, kind) => {
@@ -47,8 +47,8 @@ export function createCalls({ saved = {}, now = Date.now, keep = () => {} }) {
         const st = s.reg?.status, from = Math.round((s.since || 0) * 1000), e = ends.get(s.id);
         if (st === 'waiting') {
           const was = waits.get(s.id); if (!was || from && from !== was.from) waits.set(s.id, { at: from || now(), from });      // another time: answered, and it waits again
-          settle(s.id); const w = waits.get(s.id), r = row(s);
-          return [{ n: `wait-${w.at}`, id: s.id, kind: 'waiting', name: r.name, asked: r.asked, text: r.wants, ...may(w, 'waiting') }];
+          settle(s.id); const w = waits.get(s.id), r = row(s); if (r.over) return [];
+          return [{ n: `wait-${w.at}`, id: s.id, kind: 'waiting', name: r.name, asked: r.asked, text: r.wants, ...may(w, 'waiting'), ...(r.soon ? { say: null } : {}) }];
         }
         waits.delete(s.id);
         if (st === 'busy' && e && from > e.at) settle(s.id);        // somebody gave it something new to do
@@ -61,8 +61,8 @@ export function createCalls({ saved = {}, now = Date.now, keep = () => {} }) {
       const from = since, till = now(), rows = [], open = id => { const e = ends.get(id); return e && !e.over ? e : null; };
       for (const s of sessions) {
         const st = s.reg?.status, r = row(s), e = ends.get(s.id), base = { id: s.id, name: r.name };
-        if (st === 'waiting') rows.push({ ...base, kind: 'needs', text: r.wants });
-        else if (st === 'busy' && !(open(s.id)?.at >= Math.round((s.since || 0) * 1000))) rows.push({ ...base, kind: 'works', text: '' });
+        if (st === 'waiting' && !r.over) rows.push({ ...base, kind: 'needs', text: r.wants });
+        else if (st === 'waiting' || st === 'busy' && !(open(s.id)?.at >= Math.round((s.since || 0) * 1000))) rows.push({ ...base, kind: 'works', text: '' });
         else if (open(s.id)?.kind === 'yes') rows.push({ ...base, kind: 'needs', text: e.text });
         else if (e?.at > from && e.kind === 'failed') rows.push({ ...base, kind: 'failed', text: 'It hit an error and stopped.' });
         else if (e?.at > from) { const g = gist(await read(s), wake); rows.push({ ...base, kind: 'done', ...g }); }
