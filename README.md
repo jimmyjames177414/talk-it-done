@@ -6,9 +6,9 @@
 
 You start a task at the desk and walk away. From the kitchen you ask how it is going, hand out the next task, and hear when it is done. What cannot be undone waits for your yes.
 
-**What it does, in a minute and a half.** You ask from the kitchen, it answers, it waits for your yes before it deletes, and you type to a session in your browser. The sessions and answers are made up, and the voices are computer-made.
+**What it does, in a minute and a half.** You ask from the kitchen, it answers, it waits for your yes before it deletes, and in your browser you type to a session or hold a button and talk. The sessions and answers are made up, and the voices are computer-made.
 
-https://github.com/user-attachments/assets/5325fa95-1139-4bd4-95e7-b91954fcee60
+https://github.com/user-attachments/assets/daeb184d-6bf1-4013-be1c-347cb1346132
 
 Want an assistant that works your Windows PC for you? That is a project of its own: [Talk It Done Desktop](https://github.com/jimmyjames177414/talk-it-done-desktop).
 
