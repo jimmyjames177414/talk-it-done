@@ -1,9 +1,9 @@
 /* A button to hold and speak to, below the page of the Show in a browser and never on a Show itself. browser.html and scripts/demo put it in.
    The microphone is open only while it is held. The sound goes to the PC in one piece, its words come back, and from there on they go the way of words that are typed.
    o.typing is the field (typing.js), o.mic(gone) opens the microphone and calls gone() when it dies, o.hear(sound, signal) gives { text } or { no }, o.voice(words, signal) gives { sound } or { no }, o.ready() what the PC has of the
-   two programs, o.say(request) and o.own(words) as for the field. All that comes from the PC is put in as text only */
+   two programs, or { no } when it may not say, o.say(request) and o.own(words) as for the field. All that comes from the PC is put in as text only */
 function talkPanel(box,o){
-const HIGH=96,MOST=60000,SHORT=450,HOLD='Hold the button, or the space bar, while you speak.',FIRST='talk-it-done-read-first',ALOUD='talk-it-done-read-aloud',NONE='No program for that is on this PC yet. In a terminal: scripts/speech',STOPS=' Escape or a click stops it.',DEAD='The microphone went away while you spoke. Nothing was sent. Say it again.';
+const HIGH=96,MOST=60000,SHORT=450,HOLD='Hold the button, or the space bar, while you speak.',FIRST='talk-it-done-read-first',ALOUD='talk-it-done-read-aloud',NONE='No program for that is on this PC yet. In a terminal: scripts/speech',STOPS=' Escape or a click stops it.',OUT='The program on this PC does not answer.',DEAD='The microphone went away while you spoke. Nothing was sent. Say it again.';
 const make=(k,c,t)=>{const e=document.createElement(k);if(c)e.className=c;if(t)e.textContent=t;return e},put=(e,t)=>{if(e.textContent!==t)e.textContent=t},now=()=>performance.now();
 const hold=make('button','hold'),word=make('span','',''),level=make('i'),st=make('div','st'),row=make('div','row'),words=make('input'),go=make('button','go','Send'),away=make('button','','Throw away'),opts=make('div','opts');
 const box2=(text,key,on)=>{const l=make('label'),c=make('input');c.type='checkbox';c.checked=on;try{const v=localStorage.getItem(key);if(v)c.checked=v==='yes'}catch{}c.addEventListener('click',e=>{if(e.detail)c.blur()});c.addEventListener('change',()=>{try{localStorage.setItem(key,c.checked?'yes':'no')}catch{}});l.append(c,text);opts.append(l);return c};
@@ -31,8 +31,8 @@ async function press(how){
  // A video would be in the sound too, so it stands still. Nothing here starts it again
  const v=player();film=v?'':'gone';if(v&&v.state()!=='paused')v.cmd('pause');
  wake();const me=++turn;to=o.typing.now();state='opens';draw();tell('One moment, the microphone opens.');
- try{if(!able.hears)able=await o.ready()}catch{}
- if(me!==turn)return;if(!able.hears){held=false;state='';draw();return tell(NONE,true)}
+ let none=NONE;try{if(!able.hears)able=await o.ready()}catch{none=OUT}
+ if(me!==turn)return;if(!able.hears){held=false;state='';draw();return tell(able.no||none,true)}
  let m;try{m=held&&await o.mic(()=>{if(me===turn&&held)void letGo(DEAD)})}catch(e){if(me!==turn)return;held=false;state='';draw();return tell({NotAllowedError:'This browser may not use the microphone. Allow it beside the address of this page, and try again.',NotFoundError:'The browser finds no microphone on this PC.',NotReadableError:'The microphone does not open. Another program may have it.'}[e&&e.name]||'The microphone does not open.',true)}
  // Let go meanwhile, as when the browser asked for leave: it goes out again at once
  if(me!==turn||!held){if(m)m.close();if(me===turn){state='';draw();tell('The microphone is ready. '+HOLD)}return}
@@ -110,11 +110,13 @@ function follow(){const list=board&&board.typing&&board.typing.turns;if(!list)re
 // ---- Fingers and keys ----
 hold.onpointerdown=e=>{if(e.button!==0||!e.isPrimary)return;e.preventDefault();try{hold.setPointerCapture(e.pointerId)}catch{}void press('finger')};
 hold.onpointerup=()=>{if(by==='finger')void letGo()};hold.onpointercancel=()=>{if(by==='finger')void letGo('Thrown away. Nothing was sent.')};hold.oncontextmenu=e=>e.preventDefault();
-const mineToo=e=>{const t=e.target,k=t&&t.tagName;return !t||t===hold||!(k==='BUTTON'||k==='A'||k==='SELECT'||t.isContentEditable||k==='INPUT'||k==='TEXTAREA')||(k==='TEXTAREA'||t===words)&&!t.value};
+// written: when a letter was typed that no field took, or any other. The space after it belongs to a text, wherever the keyboard is
+let written=-1e9;const mineToo=e=>{const t=e.target,k=t&&t.tagName;return !t||t===hold||!(k==='BUTTON'||k==='A'||k==='SELECT'||t.isContentEditable||k==='INPUT'||k==='TEXTAREA')||(k==='TEXTAREA'||t===words)&&!t.value};
 function down(e){
  if(e.key==='Escape'){if(held||state){end(state==='writes'?'Thrown away. Nothing was sent.':'Thrown away.');e.preventDefault()}else if(reads){hush();e.preventDefault()}return}
+ if(e.key.length===1&&e.code!=='Space')written=now();
  if(e.code!=='Space'||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||e.isComposing)return;if(held&&by==='key'){e.preventDefault();return}
- if(e.repeat||!mineToo(e)||document.querySelector('dialog[open]'))return;e.preventDefault();void press('key')}
+ if(e.repeat||!mineToo(e)||document.querySelector('dialog[open]'))return;if(now()-written<1500){if(!/^(?:INPUT|TEXTAREA)$/.test(e.target.tagName))e.preventDefault();return}e.preventDefault();void press('key')}
 function up(e){if(e.code==='Space'&&held&&by==='key'){e.preventDefault();void letGo()}}
 // A click anywhere ends the reading, also one on the page. Not the click that lets the browser play
 function click(e){if(blocked){wake();const r=reads;if(r&&r.play)setTimeout(()=>r.play(),60);return}if(reads&&e.target!==hold)hush()}

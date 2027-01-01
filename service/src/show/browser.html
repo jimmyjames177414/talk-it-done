@@ -19,8 +19,8 @@ addEventListener('hashchange',()=>location.reload());       // the address with 
 // Above the page: "What did I miss?", and whether and how it calls
 const calls=callPanel(document.getElementById('bar'),{frame:()=>F.contentWindow});
 {{talk.js}}
-// Below the page stands the field for a session that is open in full, and below that the button to talk. Their heights never change while somebody types or speaks, so nothing moves. Only a question with choices takes more room
-const T=document.getElementById('type'),K=document.getElementById('talk'),fit=()=>{const high=T.hidden?0:typing.high,low=high+(K.hidden?0:talk.high),top=calls.high,s=Math.min(innerWidth/960,Math.max(120,innerHeight-low-top)/455),y=top+Math.max(0,(innerHeight-low-top-455*s)/2),w=Math.min(innerWidth,Math.max(960*s,760));F.style.transform=`translate(${(innerWidth-960*s)/2}px,${y}px) scale(${s})`;
+// Below the page stands the field for a session that is open in full, and below that the button to talk. Their heights never change while somebody types or speaks, so nothing moves. Only a question with choices takes more room, and in a narrow window all that is free
+const T=document.getElementById('type'),K=document.getElementById('talk'),fit=()=>{const top=calls.high,talks=K.hidden?0:talk.high,room=innerHeight-top-talks-455*innerWidth/960,high=T.hidden?0:typing.asks?Math.max(typing.high,Math.min(room,640)):typing.high,low=high+talks,s=Math.min(innerWidth/960,Math.max(120,innerHeight-low-top)/455),y=top+Math.max(0,(innerHeight-low-top-455*s)/2),w=Math.min(innerWidth,Math.max(960*s,760));F.style.transform=`translate(${(innerWidth-960*s)/2}px,${y}px) scale(${s})`;
   Object.assign(T.style,{left:(innerWidth-w)/2+'px',top:y+455*s+'px',width:w+'px',height:high+'px'});Object.assign(K.style,{left:T.style.left,top:y+455*s+high+'px',width:w+'px',height:low-high+'px'})};
 // Its own way to the PC, with the key and only from the tab that has the page. -> '' when it is on its way, else why not
 const AWAY='Another tab has the page now, or it is just coming back. Nothing was sent.',ask=(path,d,signal)=>fetch(path,{method:'POST',headers:{authorization:`Bearer ${key}`,'content-type':'application/json'},body:JSON.stringify({tab,...d}),signal});
@@ -29,7 +29,7 @@ async function say(d){if(d.do==='type')talk.asked(d.n,d.spoken&&d.text);const r=
 const typing=typingPanel(T,{frame:()=>F.contentWindow,room:()=>fit(),own:t=>calls.typed(t),say,board:b=>talk.board(b),moved:id=>talk.moved(id)});
 // The sound goes to the PC and its words come back; the words of an answer go there and its sound comes back
 const talk=talkPanel(K,{frame:()=>F.contentWindow,room:()=>fit(),own:t=>calls.typed(t),typing,say,mic:openMic,
-  async ready(){const r=await ask('/ears',{},AbortSignal.timeout(8000));if(!r.ok)throw 0;return r.json()},
+  async ready(){const r=await ask('/ears',{},AbortSignal.timeout(8000));if(r.status===409)return{no:AWAY};if(!r.ok)throw 0;return r.json()},
   async hear(sound,signal){const r=await fetch('/hear',{method:'POST',headers:{authorization:`Bearer ${key}`,'content-type':'audio/wav','x-tab':tab},body:sound,signal:AbortSignal.any([AbortSignal.timeout(100000),signal])});if(r.status===409)return{no:AWAY};if(!r.ok)throw 0;return r.json()},
   async voice(text,signal){const r=await ask('/voice',{text},signal);if(r.status===409)return{no:'Another tab has the page now, so it is not read out here.'};if(!r.ok)throw 0;return r.headers.get('content-type')==='audio/wav'?{sound:await r.arrayBuffer()}:r.json()}});
 addEventListener('resize',fit);fit();

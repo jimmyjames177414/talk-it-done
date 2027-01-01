@@ -36,9 +36,11 @@ A session can stop with a question and a few choices. It stands in its terminal,
   The same for one that cannot be heard whole: with file names, code, a drawing beside a choice, or letters of another script. A Show also leaves out the buttons when a question does not fit on it with all its choices.
 - **That goes by a list of words, and it is a net with holes.** It is mostly English. It refuses many a harmless question, and one that hides what it is about gets through. What stands behind it is the guard, which has holes of its own.
 - **What you said has to be clear.** By voice a choice counts by its number, by its whole text, or by a part that fits no other choice. A choice with a word such as "not", "never" or "without" counts only by its number or its whole
-  text. A number that could be the place of one choice and stand in the text of another counts as neither. In doubt nothing is sent, and the question is asked again. It cannot tell a word that was heard wrong from one that was
+  text. A number that could be the place of one choice and stand in the text of another counts as neither. In doubt nothing is sent, and the question is asked again. When more than one session asks, an answer without a name
+  is for the question that was read out last on that Echo, or for the session you switched to after it, and the reply says whose it was. If it fits both, it asks back. It cannot tell a word that was heard wrong from one that was
   meant.
 - **For Claude it is your own word.** It cannot see that an answer came by voice or from the page.
+- Words from before a question are no answer to it. What you are writing when it goes, because somebody answered it elsewhere or the next one came, stays where it is, and Enter sends it nowhere.
 - Only whole answers go out: to this very question, sealed, and once. If anything goes wrong, the question stays in the terminal.
 - When a session asks whether it may do something, or shows a plan, that is never answered from here.
 - While it is open, the question lies in a file in `~/.local/state/talk-it-done` that only you can read. No log has it, nor the answer.
@@ -49,7 +51,7 @@ A session can stop with a question and a few choices. It stands in its terminal,
   terminal of that session. The page is not that terminal. So after one request in "Conversation only" the session stays read-only until you type there, also for a job it had begun before.
 - **Without Home Assistant the mode is "Conversation only"** until you choose another one in a terminal: `scripts/screen --mode supervised` or `--mode act`. The page shows the mode and cannot change it.
   A mode that is not known counts as "Conversation only". With Home Assistant its mode and its Voice switch hold for typing too, and typing is off until you run `scripts/screen --typing on`.
-- **A yes is a click** on the button under the question, on this page. A typed "yes" does not count. Above the question stands in fixed words what the yes allows, and the question stands there whole, as the session
+- **A yes is a click** on the button under the question, on this page. A typed "yes" does not count for it. Above the question stands in fixed words what the yes allows, and the question stands there whole, as the session
   wrote it. Without a question there is no Yes. If the session has said something else since, the yes is not sent. That the question is true is the word of the session.
 - **A session in "Acts without a yes" could click its own Yes.** It runs as you, so it can reach the key of the page and do what the page does. The guard refuses its calls that name the folders `talk-it-done` in `~/.config` and
   `~/.local/state`, for reading too, but it only looks at the words of a command. In "Conversation only" it cannot do that: there it may only read, and not these files.
@@ -61,7 +63,7 @@ A session can stop with a question and a few choices. It stands in its terminal,
 
 ## When you talk on the page
 
-- What you say there goes by all the rules above, and the session is told that it was spoken. **A spoken "yes" counts for nothing there**, whoever says it and in whatever words: a yes is a click. While a question waits for it, or one with choices, nothing spoken on the page goes to that session, only into its field. In "Acts without a yes" everything else that is heard while the
+- What you say there goes by all the rules above, and the session is told that it was spoken. **A spoken "yes" there is no yes to deleting, publishing or writing to a person**, whoever says it and in whatever words: that yes is a click. When a session ends with any other question, such as "Shall I do that?", a "yes" is an ordinary word and is sent to it like the rest. While a question waits for it, or one with choices, nothing spoken on the page goes to that session, only into its field. In "Acts without a yes" everything else that is heard while the
   button is held can run commands.
 - **The microphone is open only while you hold the button**, or the space bar. It goes out when you let go, press Escape, leave the window, or after a minute. What it heard is sent only when you let go: after a minute, or when the microphone dies, nothing is sent by itself.
 - **The sound goes from the browser to the speech program on this PC and nowhere else**, and lies in memory only: in no file on the disk and in no log. The words are in no log either. That holds for the programs as `scripts/speech` sets them up now; `scripts/doctor` says when yours are older. One exception, and only you can switch it on: `scripts/heard on` keeps the sound of

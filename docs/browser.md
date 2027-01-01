@@ -50,7 +50,7 @@ Click "Calls: off" above the page, then "Call me", and allow the notifications t
 ## What did I miss?
 
 The button above the page opens "While you were away": who needs you, what failed, what is done with one sentence each, what still works, and how many are idle. A click on one opens it.
-"Since" is the last time you were told, by this card or by voice. A card that you closed at once does not count, and its news comes again. The words "What did I miss?" or "Catch me up", typed or [spoken](#talk-to-your-sessions) to an open session, or typed as an answer to its question, open it too and go to no session.
+"Since" is the last time you were told, by this card or by voice. A card that you closed at once does not count, and its news comes again. The words "What did I miss?", "Did I miss anything?" or "Catch me up", typed or [spoken](#talk-to-your-sessions) to an open session, or typed as an answer to its question, open it too and go to no session.
 
 <img src="pictures/calls.png" width="640" alt="While you were away, since 2:10 PM. Garden planner needs you: it wants to run a command. Photo album is done: all 412 pictures have a day now. Website still works, and one session is idle.">
 
@@ -62,7 +62,7 @@ It is made on this PC from the last answers and costs no use of Claude. A sessio
 
 Click Sessions, then one of them. Below the page stands a field for it. Enter sends, Shift and Enter make a new line.
 
-<img src="pictures/typing-page.png" width="640" alt="One session in full: its name, what it was asked last and what it said. Below it a field with a typed question, the button Send, and a line that says which mode holds and how to change it.">
+<img src="pictures/typing-page.png" width="640" alt="One session in full: its name, what it was asked last and what it said. Below it a field with a typed question, the button Send, a line that says which mode holds and how to change it, and below that the button to talk.">
 
 - **What became of it** stands above the field: that it was sent, that the session works on it, or in plain words why it was not taken. The answer stands on the page as text, with its file names and paths.
 - **A busy session** gets your request when it is free. Until then you can drop it. Only one waits: what you type after it stays in the field.
@@ -95,7 +95,7 @@ It goes to the session the way a spoken request does, and that way [is not docum
 scripts/speech                   # once: speech to text and a voice, about 1.5 GB, up to 20 minutes. No graphics card needed
 ```
 
-Then hold the button **Hold to talk** below the page, speak, and let go. The space bar does the same while the field is empty or not in use. The browser asks once whether the page may use the microphone.
+Then hold the button **Hold to talk** below the page, speak, and let go. The space bar does the same while the field is empty or not in use, unless you were writing a moment ago. The browser asks once whether the page may use the microphone.
 
 <img src="pictures/talk-page.png" width="640" alt="The home page with Just Rachel and her cows. Below it the button to hold, a line with the words: Website, two things are left, the contact page, and a last look at the menu on a phone. Two boxes: Let me read it first, Read answers aloud.">
 
@@ -107,10 +107,10 @@ Then hold the button **Hold to talk** below the page, speak, and let go. The spa
 - **"Let me read it first"** puts your words into the field, to mend and send them yourself.
 - Escape throws it away, while you hold and also while it is written down. When something was not sent, the page says why.
 - **A minute is the longest.** Then the microphone goes out, and what it heard is not sent by itself: it stands there for you to read and send. When the microphone dies while you speak, as when a headset is pulled out, nothing of it is sent.
-- **A spoken yes does not count here**, only a click on Yes. While a question of a session waits, nothing that you say goes to that session, whatever the words are. They stand in its field, the question stays, and you click Yes or No, or read
+- **A spoken yes to deleting, publishing or writing to a person does not count here**, only a click on Yes. While a question of a session waits, nothing that you say goes to that session, whatever the words are. They stand in its field, the question stays, and you click Yes or No, or read
   your words and press Enter. Words that you type and send there are an answer like any other, and take the question away.
 - **Nor does your voice answer [a question with choices](#answer-its-question) here.** Your words stand in the field of that question, and you click a choice, or read them and press Enter.
-- When a question for your Yes comes up after something you said while no session was open, its session opens by itself. While you mend words on the home page it waits until they are sent or thrown away.
+- When a question for your Yes, or one with choices, comes up after something you said while no session was open, its session opens by itself. While you mend words on the home page it waits until they are sent or thrown away.
 - **The voice does not say everything in a question.** Code, paths and tables are left out, and then it says that part of the question can only be read on the page. The page shows it whole.
 - **A video stands still** when you press the button, and goes on when you start it again. While one plays nothing that is heard becomes a request, only what steers it, such as "pause the video".
 
@@ -121,11 +121,13 @@ Another voice: `scripts/speech --voices`.
 
 Sometimes a session stops with a question and a few choices. Open that session: the question stands below the page with every choice, in place of the field.
 
-<img src="pictures/question.png" width="640" alt="One session in full, and below it its question: which database should the website use? Three buttons, SQLite, Postgres and None yet, each with a line about it, a field for an answer in your own words, and a line that says that the question stands in the terminal too.">
+<img src="pictures/question.png" width="640" alt="One session in full, and below it its question: which database should the website use? Three buttons, SQLite, Postgres and None yet, each with a line about it, a field for an answer in your own words, a line that says that the question stands in the terminal too, and the button to talk.">
 
 - **A click on a choice answers.** Where you may take several, choose them and click Send. Or write an answer of your own. Several questions come one after the other, and all go together at the end. Code or a drawing that belongs to a choice stands below it.
 - **It stands in the terminal of the session too**, and the first answer counts. If that was at the PC, the page says so. "It goes on" stands there only once the session has your answer.
 - If you are writing an answer in the terminal at that moment, the click here wins and what you wrote there is lost. What you go on typing there lands in the prompt of the session.
+- **While you write in the field a question waits:** the line above it says so, and it comes up when you click Answer or leave the field. What you wrote stays there.
+- **If the question goes while you write an answer**, because it was answered elsewhere or the next one came, your words stay, and Enter sends them nowhere. You click "Keep them", which puts them into the field or below the new question, or "Throw away".
 - It works in every mode, as long as typing is on. An answer is [no yes to deleting, publishing or writing to a person](safety.md#questions-with-choices).
 - **Your own words count like a request typed here**, so the mode of this page holds for what follows, until you type in the terminal: in "Conversation only" the session may only read from then on. A click on a choice changes nothing of that kind.
 - **Only these questions.** When a session asks whether it may run a command or change a file, and when it shows a plan, you answer in its terminal.

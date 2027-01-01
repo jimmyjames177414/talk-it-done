@@ -51,7 +51,8 @@ function board(b){if(!b||!b.calls||!Array.isArray(b.calls.list))return;fresh();l
  if(news.length)ring(news);if(b.missed)card(b.missed);look();draw()}
 
 // ---- The bar, the settings, and the card ----
-const ask=button('What did I miss?',()=>miss()),bell=button('',()=>{draw();up(box)});bar.append(ask,bell);
+// Clicked with the mouse they let go of the keyboard first: what closes again gives it back to where it was, and there the space bar is to talk
+const free=f=>e=>{if(e.detail)e.currentTarget.blur();f()},ask=button('What did I miss?',free(()=>miss())),bell=button('',free(()=>{draw();up(box)}));bar.append(ask,bell);
 const over=title=>{const d=make('dialog','over'),top=make('div','top'),h=make('h2','',title);d.setAttribute('aria-label',title);top.append(h,button('Close',()=>d.close()));d.append(top);d.onclick=e=>{if(e.target===d&&now()-d.since>SOON)d.close()};document.body.append(d);return d};
 const up=d=>{if(!d.open){d.since=now();d.showModal()}},shut=()=>{for(const d of [box,gone])d.close()};
 const box=over('It calls you'),main=button('',()=>turn(),'main'),line=make('p'),mute=make('p'),grid=make('div','set'),hear=make('div','hear');line.setAttribute('role','status');
@@ -82,7 +83,7 @@ const touch=()=>{acted=now();wake()},listen=w=>{for(const e of ['pointerdown','p
 wake();draw();
 return{high:HIGH,look,board,
  // Typed or spoken here, it is for Talk It Done and goes to no session
- typed(t){if(!/^\W*(?:what (?:did|have) i miss(?:ed)?|catch me up)(?: while i was (?:away|gone|out))?\W*$/i.test(t))return false;miss();return true},
+ typed(t){if(!/^\W*(?:(?:hey |okay |ok )?(?:computer|alexa|echo|amazon|ziggy)\W+)?(?:(?:so|and) )?(?:what (?:did|have) i miss(?:ed)?|what['\u2019]d i miss|(?:did|have) i miss(?:ed)? (?:anything|something)|catch me up)(?: (?:today|so far|meanwhile|while i was (?:away|gone|out|asleep)|since (?:then|last time|i left)))?\W*$/i.test(t))return false;miss();return true},
  // Another tab has the page now, and calls. When it comes back here, what happened meanwhile is no news
  lost(){clear();first=true;list=[];look()},
  loaded(){try{const w=o.frame(),f=w.sessions;listen(w);if(typeof f==='function')w.sessions=b=>{const r=f(b);board(b);return r}}catch{}draw()}}}

@@ -9,7 +9,7 @@ import { dirname, join, resolve } from 'node:path';
 import { ASSISTANTS } from '../service/src/assistants.mjs';
 import { PAUSES } from '../service/src/media.mjs';
 import { READS, table } from '../scripts/reads.mjs';
-import { chrome, inChrome } from './chrome.mjs';
+import { chrome, inChrome, startChrome } from './chrome.mjs';
 import { DEFAULTS, settings } from '../service/src/settings.mjs';
 
 const ROOT = mkdtempSync(join(tmpdir(), 'talk-r-')), REPO = resolve(import.meta.dirname, '..'); after(() => rmSync(ROOT, { recursive: true, force: true }));
@@ -41,6 +41,14 @@ test('the demo: its pages for this PC only, whole in themselves, and also as fil
   for (const l of ['day', 'evening', 'night']) assert.equal((await ask(`/cow/${l}ginger.mp4?7`))[0], 200, `${l}: a small film of her home comes with the demo`); const [code, piece] = await ask('/cow/dayginger.mp4', undefined, { range: 'bytes=4-7' }); assert.deepEqual([code, piece], [206, 'ftyp']);
   assert.equal((await ask('/cow/dayginger.mp4', undefined, { range: 'bytes=999999999-' }))[0], 416); for (const no of ['/cow/../demo.mjs', '/cow/', '/constructor']) assert.equal((await ask(no))[0], 404, no); assert.equal((await ask('/cow/dayginger.mp4', 'evil.example'))[0], 404);
   const out = join(ROOT, 'pages'); assert.equal(run('demo', '--write', out).code, 0); assert.deepEqual(readdirSync(out).sort(), ['cow', 'demo.html', ...ASSISTANTS.map(a => `${a.id}.html`)].sort());
+});
+test('the demo in every window: what lies below the page is in sight and can be pressed', { skip: !chrome && 'no Chrome here', timeout: 90_000 }, async t => {
+  const out = join(ROOT, 'narrow'); assert.equal(run('demo', '--write', out).code, 0); const c = await startChrome(join(out, 'demo.html'), join(ROOT, 'n'), ['--allow-file-access-from-files']), tab = c.first, pause = ms => new Promise(r => setTimeout(r, ms)); t.after(c.close);
+  const ready = async (find, what) => { for (let i = 0; i < 200; i++) { if (await tab(find).catch(() => false)) return; await pause(50); } throw new Error(`timed out: ${what}`); };
+  for (const [width, height] of [[1200, 800], [700, 900], [390, 844]]) for (const [go, find] of [['talk', "[document.querySelector('#talk .hold')]"], ['question', "[...document.querySelectorAll('#type .qo'),document.querySelector('#talk .hold')]"]]) {
+    await tab.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); await tab.send('Page.navigate', { url: `file://${join(out, 'demo.html')}?do=${go}` }); await ready(`!document.getElementById('talk').hidden&&${find}.length>${go === 'question' ? 3 : 0}`, `${go} ${width}`); await pause(700);
+    const got = await tab(`[document.documentElement.scrollWidth<=innerWidth,...${find}.map(e=>{const r=e.getBoundingClientRect(),at=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.left>=0&&r.right<=innerWidth&&e.contains(at)})]`); assert.ok(got.every(Boolean), `${go} ${width}: ${got}`);
+  }
 });
 test('the demo: every button does something, and none breaks the page', { skip: !chrome && 'no Chrome here', timeout: 90_000 }, async () => {
   const out = join(ROOT, 'buttons'); assert.equal(run('demo', '--write', out).code, 0);

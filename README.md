@@ -10,6 +10,8 @@ You start a task at the desk and walk away. From the kitchen you ask how it is g
 
 https://github.com/user-attachments/assets/5325fa95-1139-4bd4-95e7-b91954fcee60
 
+Want an assistant that works your Windows PC for you? That is a project of its own: [Talk It Done Desktop](https://github.com/jimmyjames177414/talk-it-done-desktop).
+
 [What it does](#what-it-does) · [How it works](#how-it-works) · [Set it up](#set-it-up) · [Which Echo Show](#which-echo-show-can-you-use) · [What you can say](#what-you-can-say) · [Make it yours](#make-it-yours) · [Safety](#safety) · [Limits](#limits) · [About the author](#about-the-author)
 
 ## What it does
@@ -28,11 +30,11 @@ Everything in these pictures is made up. They are from the demo, except the five
 
 **No Echo? Hold a button and speak.** The page in your browser hears you, and reads the answer out. Your sound stays on your PC.
 
-<img src="docs/pictures/talk-page.png" width="640" alt="The home page in a browser. Below it the button Hold to talk, and the answer: Website, two things are left, the contact page, and a last look at the menu on a phone.">
+<img src="docs/pictures/talk-page.png" width="640" alt="The home page in a browser. Above it the buttons What did I miss? and Calls. Below it the button Hold to talk, and the answer: Website, two things are left, the contact page, and a last look at the menu on a phone.">
 
-**A session stops with a question, and you answer from where you are.** Click a choice on the page, or say "the second one". It stands in the terminal too, and the first answer counts. When it asks for a permission or shows a plan, you answer at the PC.
+**A session stops with a question, and you answer from where you are.** Click a choice on the page. With an Echo you can say "the second one", in the mode "Acts without a yes". It stands in the terminal too, and the first answer counts. When it asks for a permission or shows a plan, you answer at the PC.
 
-<img src="docs/pictures/question.png" width="560" alt="One session in full, and below it its question with three choices, and a field for an answer in your own words">
+<img src="docs/pictures/question.png" width="560" alt="One session in full, and below it its question with three choices, a field for an answer in your own words, and the button Hold to talk">
 
 **Your sessions, those that need you first.** A tap shows one in full: talk to it, have its last answer read out, stop it, or reopen a closed one.
 
@@ -236,7 +238,7 @@ Keep a Show off Wi-Fi until it is unlocked: Amazon closes these ways in with upd
 | "Stop the current task" | One Escape, for sessions inside tmux |
 | "Resume the garden session" | Reopens a closed one in tmux, in normal permission mode |
 | "Never mind", also at the end of a sentence | Takes the request back |
-| "Computer, the second one", "Postgres", or "my answer is ..." | Answers a session's question with choices. Only in "Acts without a yes", and not when its words speak of deleting, publishing, sending, paying or rights |
+| "Computer, the second one", "Postgres", or "my answer is ..." | Answers a session's question with choices, with an Echo, a phone or a headset. On the page in the browser you click the choice. Only in "Acts without a yes", and not when its words speak of deleting, publishing, sending, paying or rights |
 | "Computer, yes" or "Computer, no" | Answers the question before something is deleted, published or sent to a person |
 | "Play the latest video", "pause", "rewind" | On the Show |
 
@@ -275,7 +277,7 @@ Rachel and the family are ours, shown as an example. Put in your own.
   usual commands for the three, not every one, and it takes overwriting a file for ordinary work. There only Claude's own question stands before it: [docs/safety.md](docs/safety.md#what-waits-for-a-yes).
 - **A yes does not prove who spoke.** In "Acts without a yes" whatever is heard can run commands, also a guest or the television.
 - **The Voice switch** in Home Assistant turns everything off, also in the middle of a task.
-- **What you type or say on the page in the browser** goes by the same rules, through the same guard. A yes there is a click on the button, and a typed or spoken one does not count.
+- **What you type or say on the page in the browser** goes by the same rules, through the same guard. A yes to deleting, publishing or writing to a person is a click on the button there, and a typed or spoken one does not count.
   `scripts/screen --typing off` ends it, also in the middle of a task.
 - **A notification of that page** has the name of a session and a few of its words on your screen, and Windows or your desktop may keep it in a list. A tick hides both.
 - **A question with choices** can be answered on the page in every mode, and through an Echo or on a Show only in "Acts without a yes". An answer is no yes to the three above: [docs/safety.md](docs/safety.md#questions-with-choices).

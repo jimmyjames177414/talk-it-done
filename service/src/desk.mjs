@@ -1,7 +1,7 @@
 // The rules: who may be spoken to, what is sent where, and what is said back. Nothing here touches the network or Claude
 // directly (main.mjs and claude.mjs do), so the tests can run all of it.
 import { randomBytes } from 'node:crypto';
-import { createAnswers } from './answering.mjs';
+import { BELOW, createAnswers } from './answering.mjs';
 import { leadingName, match, spokenList, spokenNames } from './names.mjs';
 import { parse, steers, takenBack } from './intents.mjs';
 import { asked as asksFor, createCalls, gist, lastAsks, tell as tellMissed } from './calls.mjs';
@@ -313,7 +313,7 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
     text = plain(text); if (!text || text.length > 1000) return not('Please give me one short request. Nothing was sent.');
     queue = queue.then(async () => {
       if (!typing()?.on || !enabled()) return not(typing()?.own === false ? 'Voice is off in Home Assistant, so nothing was sent.' : 'Talking is switched off, so nothing was sent.');
-      const words = parse(text).text || '', [, open] = [...checks].findLast(([key, c]) => key.startsWith(PAGE) && c.until > now()) || [];
+      const words = parse(text).text || '', open = pageAsks();
       const v = film !== 'gone' && overVideo(text, !!open); if (v) { set(turn, v.code ? 'failed' : 'done', v.speech); if (!v.code) aloud(turn, v.speech); return; }
       if (open && (YES.test(words) || NO.test(words))) return void lays(open.session, turn);      // it is for the question, whichever session is chosen
       const r = await handle(text, { origin: { key: TALK }, request: null, you: text, turn });
@@ -322,6 +322,8 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
     }).catch(err => { log(`spoken request failed: ${err.message}`); not('Something went wrong on the PC. Look at your sessions before you say it again.'); }).then(() => { state(); drawBoard(); });
     return queue;
   }
+  // The question for a click that came up last on the page, and a word that says no and is for nothing else: then the user hears that the question waits, and not "Okay" as if it were gone
+  const pageAsks = () => [...checks].findLast(([key, c]) => key.startsWith(PAGE) && c.until > now())?.[1], okay = turn => { const c = turn?.talk && pageAsks(); return c ? lays(c.session, turn) : say('Okay.'); };
   function onRequest(body) {
     const age = now() - (body.ts + offset);
     for (const [id, t] of ids) if (now() - t > 6 * REQUEST_MS) ids.delete(id);
@@ -463,7 +465,7 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
       await to(s, TOOK_BACK, { origin, turn, request: null, you: 'What was already done?', tap: 'What was done?' });
       return say(`Okay, I stopped ${name}.${asked.has(s.id) ? ' It will say what was already done.' : ''}`, { pending: true });
     }
-    return t?.state !== 'late' && (last || firm && near) ? null : say('Okay.');
+    return t?.state !== 'late' && (last || firm && near) ? null : okay(turn);
   }
 
   async function handle(text, ctx) {
@@ -491,13 +493,13 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
         return agree(key, s, ctx);
       }
     }
-    const chosen4 = quiz && await quiz.said(text, c, { key, check: check?.until > now(), sessions, all, current: current(sessions), lay: ctx.turn?.talk ? s => laysChoice(s.id, ctx.turn) : null }); if (chosen4) return chosen4;
+    const chosen4 = quiz && await quiz.said(text, c, { key, check: check?.until > now(), sessions, all, current: current(sessions), since: used, lay: ctx.turn?.talk ? s => laysChoice(s.id, ctx.turn) : null }); if (chosen4) return chosen4;
     const byName = (name, then) => {
       const m = match(name, all);
       return m.id ? act(then, m.id) : m.options ? askWhich(ctx, m.options, then, 'Which one?', all) : null;
     };
     switch (c.kind) {
-      case 'nothing': return say('Okay.');
+      case 'nothing': return okay(ctx.turn);
       case 'list': busier(); return say(list(sessions, all));
       case 'missed': {
         busier(); const sum = await missed(), { speech, asks: sums } = tellMissed(sum); calls.told(sum.n); summed(sums);
@@ -721,6 +723,8 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
     if (!t) return say('That request is not there any more, so nothing was sent.');
     const { id, named, text } = t.late, s = sessions.find(s => s.id === id) || (named ? null : usualOne(sessions) || current(sessions));      // one the user named is not replaced by another
     if (!s) { const speech = id ? 'That session has ended, so nothing was sent.' : 'I do not know which session that was for, so nothing was sent.'; set(t, 'failed', speech); return say(speech); }
+    // Words from before a question are no answer to it, also when they would fit. They can still be sent after it
+    if (quiz?.open(s.id)) return say(`${cap(names(sessions).get(s.id))} asks something now and waits for an answer, so nothing was sent.`);
     for (const o of turns) if (o !== t && isOpen(o)) o.crowd = t.crowd = true;
     choose(s.id); return deliver(s, text, { ...ctx, turn: t });
   }
@@ -743,13 +747,21 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
   const news = t => t ? { n: t.n, state: t.state, text: ['ask', 'done'].includes(t.state) ? t.why || '' : t.text, no: t.no, back: t.back, before: t.prior?.state === 'failed' ? t.prior.text : undefined } : null;
   // One request of the page, without its words: what stands there about it, and what is to be read out. said counts up with each new thing to read
   const ofPage = t => { const name = cap(names(live().sessions).get(t.session) || 'the session'), c = checkOf(t);
-    return { n: t.n, session: t.session, state: t.state, text: { heard: t.text, work: `${name} works on it.`, wait: `${name} is busy. Your request goes in when it is free.`, ask: [c && whole(c), t.why].filter(Boolean).join('\n'), done: t.why || t.text, no: 'Okay, that was not done.' }[t.state] ?? t.text, say: t.say || [], said: t.said || 0, back: t.back, ...(t.choice ? { choice: true } : {}) }; };
+    const q = ['heard', 'work'].includes(t.state) && t.quest && quiz?.open(t.session)?.n === t.quest;
+    return { n: t.n, session: t.session, state: t.state, text: q ? `${name} asks something. ${BELOW}` : { heard: t.text, work: `${name} works on it.`, wait: `${name} is busy. Your request goes in when it is free.`, ask: [c && whole(c), t.why].filter(Boolean).join('\n'), done: t.why || t.text, no: 'Okay, that was not done.' }[t.state] ?? t.text, say: t.say || [], said: t.said || 0, back: t.back, ...(t.choice || q ? { choice: true } : {}) }; };
+  // Its session stops with a question with choices in the middle of a request of the page: told once, and its page opens
+  function stops() {
+    for (const t of pages) {
+      const q = ['heard', 'work'].includes(t.state) && t.session && quiz?.open(t.session), s = q && t.quest !== q.n && live().sessions.find(s => s.id === t.session); if (!s) continue;
+      t.quest = q.n; aloud(t, quiz.words(s, names(live().sessions).get(s.id), true)); const a = asked.get(s.id); if (a?.typed === t.n) { a.said = t.said; keep(); }
+    }
+  }
   function drawBoard() {
     const ty = typing(), { sessions } = live(), all = names(sessions), looks = now() - looked < LOOKS_MS, clean = t => ty ? plain(t) : toSpeech(t, wake), on = current(sessions)?.id;
     const body = { voice: enabled() && !ty?.own, ...(ty ? { typing: { on: !!ty.on && enabled(), mode: control?.mode || 'conversation', own: !!ty.own, turns: pages.map(ofPage) }, calls: { why: whyStill(), list: calls.list(sessions, callRow, mayCall, stillAt) }, missed: calls.card() } : {}), note: flash, sessions: sessions.map(s => {
       const st = s.reg?.status, c = waitsFor(s.id);
       return { id: s.id, name: onBoard(all.get(s.id)), state: { waiting: 'waiting', busy: 'working', shell: 'background' }[st] || (s.state === 'finished' ? 'finished' : 'idle'),
-        doing: st === 'busy' ? DOING[s.tool] || '' : st === 'waiting' ? s.reg.waitingFor === 'permission prompt' ? 'wants permission' : 'has a question' : '', since: Math.round(s.since * 1000) || null,
+        doing: st === 'busy' ? DOING[s.tool] || '' : st === 'waiting' ? s.reg.waitingFor === 'permission prompt' ? 'wants permission' : ty?.on && quiz?.open(s.id) ? '' : 'has a question' : '', since: Math.round(s.since * 1000) || null,
         asked: cut(clean(s.doing || ''), 300), said: looks && told.get(s.id)?.text || '', model: String(s.model || ''), effort: String(s.effort || ''), used: s.ctxMax ? Math.round(s.ctx / s.ctxMax * 100) : null,
         repo: String(s.repo || ''), branch: String(s.branch || ''), account: String(s.account || ''), chosen: s.id === on, yours: asked.has(s.id), held: cut(clean((held.get(s.id) || []).map(h => h.text.replace(/[^.!?]$/, '$&.')).join(' ')), 200),
         tell: !!control?.everySession || tells(s.id), ask: c ? { n: c.n, text: ty ? whole(c) : c.ask, ...(ty && checks.get(PAGE + s.id) === c ? { page: true } : {}) } : null, can: can(s), ...quiz?.row(s), ...(ty ? { no: untaken(s), typed: news(typed.get(s.id)) } : {}) };
@@ -936,7 +948,7 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
 
   const fail = (t, speech) => { const which = about(t); set(t, 'failed', speech); return which + speech; };
   async function tick() {
-    own(); quiz?.look(); if (now() < started) started = 0;      // the clock of the PC was set back: nothing that comes now is from before
+    own(); quiz?.look(); stops(); if (now() < started) started = 0;      // the clock of the PC was set back: nothing that comes now is from before
     // With Home Assistant out of reach the hook's events stay on disk, so an answer that is ready is not lost
     if (heard()) for (const e of claude.events()) onEvent(e).catch(err => log(`event failed: ${err.message}`));
     const { fresh, sessions } = live();

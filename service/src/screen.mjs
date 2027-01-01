@@ -51,10 +51,11 @@ const own = readSettings(), word = w => w.replace(/(^|[ -])\p{L}/gu, l => l.toUp
 // voice: false when nothing can hear, and then the page neither offers nor says it.
 // typing: the page is in a browser and can be typed on. The field for it stands below the page, in show/typing.js. It has to know which session is open in full, and to open it again after a new
 // start; and the page does not go home by itself while somebody types. Put in here, so that the page of a Show stays as it is. One that does not fit exactly once stops the build
-const TYPE = {
-  rachel: [["back=setTimeout(function(){if($('v')||", "back=setTimeout(function(){if(window.typing||$('v')||"],
+// One that asks with choices is answered below the page, so it does not say that it needs the user at the PC
+const ASKS = "s.quest&&s.quest.web&&s.quest.state==='open'", TYPE = {
+  rachel: [['function state(s){return STATES', `function state(s){return ${ASKS}?['Asks you something','#ffb21a']:STATES`], ["back=setTimeout(function(){if($('v')||", "back=setTimeout(function(){if(window.typing||$('v')||"],
     ["window.openPage=function(p){", "window.oneOpen=function(id){if(id){if(!find(id))return'';if(settled!==SES)openPage('sessions');one=id;piece=0;drawOne()}return settled===SES&&!setOn?one:''};\nwindow.openPage=function(p){"]],
-  line: [['function home_(){if(', 'function home_(){if(window.typing||'],
+  line: [['(Object.hasOwn(WORD,s.state)?', `(${ASKS}?['Asks you something','Asks you']:Object.hasOwn(WORD,s.state)?`], ['function home_(){if(', 'function home_(){if(window.typing||'],
     ["window.openPage=p=>{", "window.oneOpen=id=>{if(id){if(!board||!board.sessions.some(s=>s.id===id))return'';if(at!==SES)openPage('sessions');one=id;more=false;piece=0;cameUp=now();change('sessions')}return at===SES&&over!=='settings'?one:''};\nwindow.openPage=p=>{"]],
 };
 const LOOKS = [['No voice yet, so you can only look', 'Below you can type or talk'], ['Working on what you said', 'Working on what you asked']];

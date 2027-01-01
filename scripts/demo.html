@@ -1,9 +1,9 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Talk It Done: a try-out</title><style>
 body{margin:0;min-height:100vh;background:#15171f;color:#e9e6dc;font:17px/1.5 system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;gap:22px;padding:28px 12px;box-sizing:border-box}
-h1{font-size:26px;margin:0}p{margin:0;max-width:960px;text-align:center;color:#b9b5a8}#show{padding:26px 34px;border-radius:30px;background:#26282f;box-shadow:0 18px 50px #0008}
-iframe{display:block;width:960px;height:455px;border:0;border-radius:6px;background:#000}#ways{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;max-width:960px}
+h1{font-size:26px;margin:0}p{margin:0;max-width:960px;text-align:center;color:#b9b5a8}#show{box-sizing:border-box;width:1028px;max-width:100%;padding:26px 34px;border-radius:30px;background:#26282f;box-shadow:0 18px 50px #0008}
+#glass{width:960px;max-width:100%;overflow:hidden;border-radius:6px;background:#000}iframe{display:block;width:960px;height:455px;border:0;transform-origin:0 0}#ways{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;max-width:960px}
 button{font:inherit;color:inherit;background:#31343f;border:1px solid #4a4e5d;border-radius:10px;padding:9px 16px;cursor:pointer}button:hover{background:#3d414f}button:focus-visible{outline:3px solid #ffd37a}button[aria-pressed=true]{background:#ffd37a;color:#17130a}#says{min-height:26px}
-@media(max-height:760px){body{gap:12px;padding-top:12px}h1{display:none}}body.bare{padding:0;gap:0;background:#000}body.bare>:not(#show):not(dialog){display:none}body.bare #show{padding:0;border-radius:0}
+@media(max-width:1027px){#show{width:100%;padding:12px;border-radius:18px}#glass{width:100%}}@media(max-height:760px){body{gap:12px;padding-top:12px}h1{display:none}}body.bare{padding:0;gap:0;background:#000}body.bare>:not(#show):not(dialog){display:none}body.bare #show{padding:0;border-radius:0;width:960px;max-width:none}body.bare #glass{width:960px;max-width:none}
 #type{position:relative}
 {{typing.css}}
 {{talk.css}}
@@ -12,12 +12,16 @@ button{font:inherit;color:inherit;background:#31343f;border:1px solid #4a4e5d;bo
 #bar{position:static}#bar[hidden]{display:none}
 </style></head><body>
 <h1>Talk It Done</h1><p>What stands on the Echo Show. Sessions, numbers and answers are made up, and nothing is sent anywhere. Swipe with the mouse, or tap.</p>
-<div id="ways"></div><p id="says" aria-live="polite"></p><div id="show"><div id="bar" hidden></div><iframe id="page" title="The page on the Echo Show"></iframe><div id="type" hidden></div><div id="talk" hidden></div></div>
+<div id="ways"></div><p id="says" aria-live="polite"></p><div id="show"><div id="bar" hidden></div><div id="glass"><iframe id="page" title="The page on the Echo Show"></iframe></div><div id="type" hidden></div><div id="talk" hidden></div></div>
 <script>
 // Plays the PC: it calls the page's functions as service/src/screen.mjs does, and asks it with poll() what was tapped.
 // In the address: ?who=line, ?do=ask (one of WAYS, at once), ?bare=1 (the page alone, for pictures)
 const NUMBERS={{numbers}},FILMS={{films}},ALL={{assistants}},Q=new URLSearchParams(location.search),F=document.getElementById('page'),says=t=>{document.getElementById('says').textContent=t};
 const ID=i=>`${String(i).padStart(8,i<10?i:0)}-0000-4000-8000-000000000000`,MIN=60000;let who=ALL.some(a=>a.id===Q.get('who'))?Q.get('who'):ALL[0].id,run=0,n=0,list=[],chosen=1,note=null,open=null,bare=false,nobody=false,many=false,plain=false,pick='ginger';
+// In a narrow window the page shrinks as a whole, and the field and the button below it do not
+const glass=document.getElementById('glass'),fit=()=>{const s=Math.min(1,glass.clientWidth/960);F.style.transform=s<1?`scale(${s})`:'';glass.style.height=455*s+'px'};addEventListener('resize',fit);
+// What lies below the page comes into sight, also in a low window
+const lower=()=>requestAnimationFrame(()=>document.getElementById('show').scrollIntoView({block:'end'}));
 const page=()=>F.contentWindow,wait=ms=>new Promise(r=>setTimeout(r,ms)),local=location.protocol==='file:';
 const S=[[1,'Website','working','running a command',6,'Make the menu work on a phone','The menu opens now on small screens. I am checking it in three sizes.','website','menu'],
  [2,'Garden planner','waiting','wants permission',2,'Add the beds for the spring','I would like to run the import once with your list of plants.','garden','main'],
@@ -37,7 +41,7 @@ let quest=null;const DATABASE={head:'Database',text:'Which database should the w
 const asksNow=web=>{const s=S[0];Object.assign(s,{2:'waiting',3:'has a question',4:0});quest={n:'demo'+Date.now(),state:'open',web,no:'',good:false,now:!web,list:[DATABASE]};board()};
 const answered=words=>{if(!quest||quest.state!=='open')return;const q=quest;q.state='sent';q.now=false;board();setTimeout(()=>{if(quest!==q)return;Object.assign(S[0],{2:'working',3:'thinking',4:0});quest={...q,state:'over',good:true,no:words+'. It goes on.',list:[]};board();setTimeout(()=>{if(quest&&quest.n===q.n){quest=null;board()}},15000)},900)};
 let types=null,field=false;      // field: from then on the page is as one has it without Home Assistant, without the buttons
-const typing=typingPanel(document.getElementById('type'),{frame:page,own:t=>calls.typed(t),room(){document.getElementById('type').style.height=typing.high+'px'},async say(d){if(d.do==='answer'){const c=d.choices[0];answered(c.own||c.picks.map(k=>DATABASE.options[k].label).join(', '));return''}if(d.do!=='type')return'';if(d.spoken)talked(d);const t=types={id:d.id,n:d.n,state:'heard',text:''},say=(state,ms)=>setTimeout(()=>{if(types!==t)return;t.state=state;if(state==='done'){const s=S.find(s=>ID(s[0])===d.id);if(s){s[2]='idle';s[3]='';s[4]=0;s[6]='This is the try-out, so nobody read that. In your own page the answer of the session stands here.'}}else{const s=S.find(s=>ID(s[0])===d.id);if(s){s[2]='working';s[3]='thinking';s[4]=0;s[5]=d.text}}board()},ms);say('work',600);say('done',5000);return''}});
+const typing=typingPanel(document.getElementById('type'),{frame:page,own:t=>calls.typed(t),room(){document.getElementById('type').style.height=typing.high+(typing.asks&&innerWidth<560?110:0)+'px'},async say(d){if(d.do==='answer'){const c=d.choices[0];answered(c.own||c.picks.map(k=>DATABASE.options[k].label).join(', '));return''}if(d.do!=='type')return'';if(d.spoken)talked(d);const t=types={id:d.id,n:d.n,state:'heard',text:''},say=(state,ms)=>setTimeout(()=>{if(types!==t)return;t.state=state;if(state==='done'){const s=S.find(s=>ID(s[0])===d.id);if(s){s[2]='idle';s[3]='';s[4]=0;s[6]='This is the try-out, so nobody read that. In your own page the answer of the session stands here.'}}else{const s=S.find(s=>ID(s[0])===d.id);if(s){s[2]='working';s[3]='thinking';s[4]=0;s[5]=d.text}}board()},ms);say('work',600);say('done',5000);return''}});
 // The button to talk: no microphone is opened here, and no program hears or speaks. The words and the answer are made up, and stand there for as long as a voice would take
 let turns=[];
 function talked(d){const t={n:d.n,session:d.id||null,state:'heard',text:'',say:[],said:0},s='The contact page, and a last look at the menu on a phone.';turns=[...turns,t].slice(-6);talk.asked(d.n);
@@ -48,7 +52,7 @@ const talk=talkPanel(document.getElementById('talk'),{frame:page,room(){},own:t=
 // The bar above the page, only after its button: a Show has none. Made-up calls, but the sounds are the real ones, and so is a notification where the browser allows it
 let calling=[],caught=null;const calls=callPanel(document.getElementById('bar'),{frame:page});
 const MISSED=()=>({n:Date.now(),since:'2:10 PM',idle:1,rows:[{id:ID(2),kind:'needs',name:'Garden planner',text:'It wants to run a command.'},{id:ID(3),kind:'done',name:'Photo album',text:'All 412 pictures have a day now.'},{id:ID(1),kind:'works',name:'Website',text:''}]});
-const board=()=>{const b=boardNow();b.calls={why:'',list:calling};b.missed=caught;calls.board(b);if(field){b.typing={on:true,own:true,mode:'conversation',turns};for(const s of b.sessions){s.can=[];s.chosen=false}page().document.body.classList.add('look')}page().sessions(b);typing.board(b);talk.board(b)};
+const board=()=>{const b=boardNow();b.calls={why:'',list:calling};b.missed=caught;calls.board(b);if(field){b.typing={on:true,own:true,mode:'conversation',turns};for(const s of b.sessions){s.can=[];s.chosen=false;if(s.quest)s.doing=''}page().document.body.classList.add('look')}page().sessions(b);typing.board(b);talk.board(b)};
 const boardNow=()=>({voice:true,note,sessions:now().map(([i,name,state,doing,min,asked,said,repo,branch])=>({id:ID(i),name,state,doing,since:Date.now()-min*MIN,asked,said,model:'Opus 5.6',effort:'medium',used:null,repo,branch,account:'',chosen:i===chosen,yours:false,held:'',tell:i===3,ask:null,can:can(i,state),no:state==='waiting'?'It waits for you in its terminal. Until you answer there it takes nothing.':'',typed:types&&types.id===ID(i)?types:null,...(i===1&&quest?{quest}:{})})),
  closed:[{id:ID(7),name:'Birthday card',at:Date.now()-26*60*MIN,repo:'cards'},{id:ID(8),name:'Tax folder',at:Date.now()-50*60*MIN,repo:'papers'}]});
 const T=(a,k,task,minutes,state='works')=>({id:`a${a}${k}`,task,minutes,state});
@@ -66,11 +70,11 @@ const WAYS={
  two:['Two at once',async m=>{const a=await hear('Are the links still good?','links',m);if(!a)return;const b=await hear('How many pictures have no day?','pictures',m);if(!b)return;await speak(b,'About the pictures question: nine. They lie in a folder of their own.',m);if(m!==run)return;await wait(1500);if(m===run)await speak(a,'About the links question: all but two.',m)}],
  late:['Heard too late',async m=>{page().home();const t=turn('Water the tomatoes tomorrow','tomatoes');tell(t,'late');page().mood('listening',false);await wait(600);page().mood('resting',false);says('It was not sent. "Send it" on the bubble sends it after all.')}],
  sessions:['Sessions',async()=>page().openPage('sessions')],
- type:['Type to a session',async()=>{field=true;board();page().oneOpen(ID(3));says('Below the page, only in a browser. In this try-out nothing is sent anywhere.')}],
- talk:['Talk in the browser',async()=>{field=true;page().home();board();says('Hold the button below the page and let go again. No microphone is opened in this try-out: the words and the answer are made up.')}],
+ type:['Type to a session',async()=>{field=true;board();page().oneOpen(ID(3));setTimeout(lower,300);says('Below the page, only in a browser. In this try-out nothing is sent anywhere.')}],
+ talk:['Talk in the browser',async()=>{field=true;page().home();board();lower();says('Hold the button below the page and let go again. No microphone is opened in this try-out: the words and the answer are made up.')}],
  calls:['It calls you',async m=>{document.getElementById('bar').hidden=false;calling=[];board();says('Only in a browser. Switch "Calls" on, then a made-up session needs you after a moment, and another one is done.');for(let i=0;i<120&&document.getElementById('bar').textContent.includes('Calls: off');i++){await wait(500);if(m!==run)return}await wait(2500);if(m!==run)return;const at=Date.now();calling=[{n:'a'+at,id:ID(2),kind:'waiting',name:'Garden planner',asked:true,text:'It wants to run a command.',at,say:true}];board();await wait(5000);if(m!==run)return;calling=[...calling,{n:'b'+at,id:ID(3),kind:'done',name:'Photo album',asked:true,text:'All 412 pictures have a day now.',at,say:true}];board()}],
  missed:['What did I miss?',async()=>{document.getElementById('bar').hidden=false;board();document.querySelector('#bar button').click()}],
- question:['A session asks',async()=>{field=true;asksNow(true);page().oneOpen(ID(1));says('Click a choice, or answer in your own words. In your own page the question stands in the terminal too, and the first answer counts.')}],
+ question:['A session asks',async()=>{field=true;asksNow(true);page().oneOpen(ID(1));setTimeout(lower,300);says('Click a choice, or answer in your own words. In your own page the question stands in the terminal too, and the first answer counts.')}],
  choices:['The same on a Show',async()=>{field=false;page().document.body.classList.remove('look');page().home();asksNow(false);says('Only in "Acts without a yes", for a minute after it was read out. By voice: "Computer, the second one".')}],
  agents:['Agents',async()=>{agents();page().openPage('agents');says('Four agents for two sessions. The lines split and come together as they come and go.')}],
  stories:['Little stories',async m=>{if(who!=='line'){load('line');await wait(1800);if(m+1!==run)return}page().home();await wait(400);const of=page().playAll.of,all=of.list;of.list=()=>all().filter(s=>s.story);const n=page().playAll.start();of.list=all;says(n?`Line Rachel plays her ${n} little stories, one after another. A tap ends it.`:'This browser asks for less motion, so she stands still.')}],
@@ -94,5 +98,5 @@ function load(id){who=id;run++;list=[];open=null;F.src=local?`${id}.html`:`/${id
 F.onload=()=>{if(typeof page().numbers!=='function')return;feed();const k=Q.get('do');if(k&&WAYS[k]){Q.delete('do');setTimeout(()=>go(k),900)}};
 const box=document.getElementById('ways'),button=(text,f,w)=>{const b=document.createElement('button');b.textContent=text;b.onclick=f;if(w)b.dataset.who=w;box.append(b)};
 for(const a of ALL)button(a.name,()=>load(a.id),a.id);for(const k in WAYS)button(WAYS[k][0],()=>go(k));
-if(Q.get('bare'))document.body.classList.add('bare');setInterval(taps,400);setInterval(()=>{try{page().numbers(today());board();agents();page().turns(list)}catch{}},20000);load(who);
+if(Q.get('bare'))document.body.classList.add('bare');fit();setInterval(taps,400);setInterval(()=>{try{page().numbers(today());board();agents();page().turns(list)}catch{}},20000);load(who);
 </script></body></html>
