@@ -5,7 +5,9 @@ import { isReadOnlyShell } from './readonly-shell.mjs';
 
 // Where a command can start: after a separator, a quote (bash -c "rm ..."), or a word that runs another command
 const AT = String.raw`(?:^|[\n;&|({\x60]|['"](?!\s)|\b(?:sudo|xargs(?:\s+-\S+(?:\s+(?:\d+|\{\}))?)*|exec|execdir|if|while|until|then|do|else|time|nohup|nice|command|env|timeout(?:\s+-\S+)*\s+\S+)\s|\s!\s)\s*(?:\w+=(?:"[^"]*"|'[^']*'|[^\s"']*)\s+)*\\?(?:[\w.~/-]*/)?`;
-const GIT = String.raw`${AT}git(?:\s+(?:-[Cc]\s+(?:"[^"]*"|'[^']*'|\S+)|-{1,2}[\w-]+(?:=\S+)?))*\s+`, GH = String.raw`${AT}gh(?:\s+(?:-R|--repo)[\s=]\S+)*\s+`;
+// A word of the shell can have quoted parts anywhere in it, with blanks: git -c credential.helper='!f() { ...; }; f' push
+const ONE = String.raw`(?:"(?:\\.|[^"\\])*"|'[^']*'|\\.|[^\s"'\\])+`;
+const GIT = String.raw`${AT}git(?:\s+(?:(?:-[Cc]|--(?:git-dir|work-tree|namespace|config-env|attr-source))\s+${ONE}|-{1,2}[\w-]+(?:=${ONE})?))*\s+`, GH = String.raw`${AT}gh(?:\s+(?:-R|--repo)[\s=]\S+)*\s+`;
 const re = (s, flags = '') => new RegExp(s, flags);
 const SHELL = [
   ['delete', re(`${AT}(?:rmdir|unlink|shred|truncate)\\s`), re(String.raw`${AT}(?:find|bfs)\s[^\n;|]*\s-delete\b`),
