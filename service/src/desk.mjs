@@ -92,7 +92,9 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
   const keep = () => save({ calls: calls.saved(), lastControl, selected, used, place, asked: Object.fromEntries(asked), follows: Object.fromEntries(follows), waiting: [...typed].filter(([, t]) => t.state === 'wait').map(([id, t]) => [id, t.n]) });
   const names = list => spokenNames(list, config.aliases);
   const live = () => claude.sessions();
-  const choose = id => { selected = id; used = now(); keep(); };
+  // spokeTo: which session the user last spoke to or switched to on each Echo, and when. Only words and fingers of the user's count, and a new start forgets it
+  const spokeTo = new Map(), choose = (id, key) => { selected = id; used = now(); if (key) { spokeTo.delete(key); spokeTo.set(key, { id, at: used }); if (spokeTo.size > 50) spokeTo.delete(spokeTo.keys().next().value); } keep(); };
+  const spokeAt = (key, s) => { const l = spokeTo.get(key); return s && l?.id === s.id ? l.at : -Infinity; };
   // The usual session: the newest one of that name (config.defaultSession: "nightly-build" finds today's)
   const usualOne = sessions => config.defaultSession ? sessions.filter(s => s.name.startsWith(config.defaultSession) && /^\W*(?:\d|$)/.test(s.name.slice(config.defaultSession.length)) && claude.guarded(s)).sort((a, b) => a.name < b.name ? 1 : -1)[0] : undefined;
   // Whom the user means when the user names nobody: the session the user chose, as long as the user keeps speaking to it, else the usual one.
@@ -117,7 +119,7 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
 
   // What a session asks with choices, and who may answer it (answering.mjs)
   const quiz = store && createAnswers({ store, claude, wake, say, wait, now, log, enabled, acts: () => control?.mode === 'act' && !typing()?.own, typed: () => !!typing()?.on && enabled(), mode: () => control?.mode,
-    chose: (s, key) => { named = null; choose(s.id); if (!follows.has(s.id)) { follows.set(s.id, { key }); claude.follow(s.id); keep(); } } });
+    chose: (s, key) => { named = null; choose(s.id, key); if (!follows.has(s.id)) { follows.set(s.id, { key }); claude.follow(s.id); keep(); } } });
   function onAnswer(t) {
     queue = queue.then(async () => { looked = now(); const text = await quiz?.tap(t, live().sessions); if (text && t.do === 'pick') { flash = { n: now(), text }; note(null, text); } })
       .catch(err => log(`answer failed: ${err.message}`)).then(() => { state(); drawBoard(); });
@@ -349,7 +351,7 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
     if (v) return v.code ? reply(v) : publish('reply', { id: body.id, ...v });
     queue = queue.then(async () => {
       let r; const before = turns.at(-1)?.n || 0, asks4 = checks.get(origin.key)?.turn;
-      try { r = !enabled() ? say('Talk It Done is switched off.', { code: 'off' }) : pick ? pickOne(pick) : await handle(text, { origin, request: body.id, you: text }); }
+      try { r = !enabled() ? say('Talk It Done is switched off.', { code: 'off' }) : pick ? pickOne(pick, origin?.key) : await handle(text, { origin, request: body.id, you: text }); }
       catch (err) { log(`request failed: ${err.message}`); r = say('Something went wrong on the PC. Check there before you try again.', { code: 'error' }); }
       if (!pick) note(text, r.speech);
       reply(r, turns.at(-1)?.n > before ? turns.at(-1).n : checks.has(origin.key) ? undefined : asks4?.n); state();      // which of the user's requests this is about: a new one, or the question the user answered
@@ -395,10 +397,10 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
   // Half a sentence, or somebody else's: one word that answers nothing
   const stray = words => { const lone = /^\W*([\p{L}\p{N}']+)\W*$/u.exec(words)?.[1]; return lone && !ANSWERS.test(lone) ? lone : ''; };
 
-  function pickOne(id) {
+  function pickOne(id, key) {
     const { sessions } = live(), s = sessions.find(x => x.id === id);
     if (!s) return say('That session has ended.');
-    choose(id);
+    choose(id, key);
     return say(`Switched to ${names(sessions).get(id)}.`);
   }
   const askWhich = (ctx, options, then, lead, all) => {
@@ -493,7 +495,7 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
         return agree(key, s, ctx);
       }
     }
-    const chosen4 = quiz && await quiz.said(text, c, { key, check: check?.until > now(), sessions, all, current: current(sessions), since: used, lay: ctx.turn?.talk ? s => laysChoice(s.id, ctx.turn) : null }); if (chosen4) return chosen4;
+    const chosen4 = quiz && await quiz.said(text, c, { key, check: check?.until > now(), sessions, all, current: current(sessions), since: spokeAt(key, current(sessions)), lay: ctx.turn?.talk ? s => laysChoice(s.id, ctx.turn) : null }); if (chosen4) return chosen4;
     const byName = (name, then) => {
       const m = match(name, all);
       return m.id ? act(then, m.id) : m.options ? askWhich(ctx, m.options, then, 'Which one?', all) : null;
@@ -520,7 +522,7 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
       }
       case 'resume': {
         const running = match(c.name, all);
-        if (running.id) { choose(running.id); return say(`${cap(all.get(running.id))} is already open. Switched to it.`); }
+        if (running.id) { choose(running.id, key); return say(`${cap(all.get(running.id))} is already open. Switched to it.`); }
         const past = claude.past(new Set(all.keys())), old = names(past), m = match(c.name, old);
         if (m.id) return act({ kind: 'resume', past }, m.id);
         if (m.options) return askWhich(ctx, m.options.slice(0, 4), { kind: 'resume', past }, 'Which one?', old);
@@ -553,7 +555,7 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
       const { text: ask, asks } = gist(await claude.lastAnswer(s), wake);
       if (!asks || asked.has(s.id) || !ready(claude.status(s))) return say(`${who} has gone on since it asked that, so your yes was not sent.`);
       if (n.said !== ask) { n.said = ask; return say(`${who} asked: ${ask} If you mean that, ${onPage(ctx.origin) ? '' : 'wake me and '}say yes once more.`, { asks: true }); }
-      named = null; choose(s.id); return to(s, c.text, ctx);
+      named = null; choose(s.id, key); return to(s, c.text, ctx);
     }
     function readOut(s, r) {
       if ((onPage(ctx.origin) || key.startsWith('app:')) && (r.ask || r.speech.includes('?'))) quiz?.doubts();
@@ -579,7 +581,7 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
     // Runs fn on the current session, or asks which one. It never picks one of several by itself.
     function withCurrent(fn, then) {
       const s = current(sessions) || (!selected && sessions.length === 1 ? sessions[0] : null);
-      if (s) { choose(s.id); return fn(s); }
+      if (s) { choose(s.id, key); return fn(s); }
       const lead = selected ? 'The session you were using has ended. Which one now?' : 'Which session?';
       return askWhich(ctx, [...all.keys()], then || { kind: 'select' }, lead, all);
     }
@@ -588,7 +590,7 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
       const s = sessions.find(x => x.id === id);
       if (!s) return say('That session has ended, so nothing was sent.');
       if (then.kind === 'status') return say(describe(s, all.get(id)));
-      choose(id); if (ctx.turn) ctx.turn.from = then.n;           // the words were spoken before "which one?"
+      choose(id, key); if (ctx.turn) ctx.turn.from = then.n;           // the words were spoken before "which one?"
       return then.kind === 'prompt' ? to(s, then.text, { ...ctx, you: then.you, named: true }) : say(`Switched to ${all.get(id)}.${claude.guarded(s) ? '' : ' Status only: its voice guard is not running.'}`);
     }
   }
@@ -692,15 +694,15 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
       show(null, id ? null : r.speech, null);                          // the question goes; asked over everything else, answered there too
       return r;
     }
-    if (what === 'open' && sessions.some(s => s.id === id)) { choose(id); return say(`${cap(names(sessions).get(id))} is already open. What you say next goes there.`); }
+    if (what === 'open' && sessions.some(s => s.id === id)) { choose(id, origin.key); return say(`${cap(names(sessions).get(id))} is already open. What you say next goes there.`); }
     if (what === 'open') { const p = ended?.past.find(p => p.id === id); return p ? reopen(p, ended.names.get(id), ctx) : say('That one is not on the list any more, so nothing was done.'); }
     if (what === 'resend') return resend(n, sessions, ctx);
     const s = sessions.find(s => s.id === id), name = names(sessions).get(id);
     if (!s) return say('That session has ended, so nothing was done.');
     if (!can(s).includes(what)) return say(`${cap(name)} has moved on, so nothing was done.`);
-    if (TAPS[what]) { choose(id); return deliver(s, TAPS[what], { ...ctx, you: TAPPED[what], tap: TAPPED[what] }); }
+    if (TAPS[what]) { choose(id, origin.key); return deliver(s, TAPS[what], { ...ctx, you: TAPPED[what], tap: TAPPED[what] }); }
     switch (what) {
-      case 'choose': choose(id); return say(`What you say next goes to ${name}.`);
+      case 'choose': choose(id, origin.key); return say(`What you say next goes to ${name}.`);
       case 'stop': return halt(s);
       case 'drop': { const count = drop(id, typeof n === 'string' ? n : ''); return say(count ? `Dropped your ${count > 1 ? `${count} requests` : 'request'} to ${name}.` : 'That one waits no more, so nothing was dropped.'); }
       case 'tell': {
@@ -708,7 +710,7 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
         keep(); return say(tells(id) ? `I'll tell you when ${name} is done or needs you.${speaks('finished') ? '' : ' Announcements are off now, so you will not hear it.'}` : `I'll keep quiet about ${name}.`);
       }
       case 'read': {
-        choose(id);
+        choose(id, origin.key);
         const r = await read(s);
         if (!enabled()) return say('Voice is off, so nothing was read out.');
         announce('finished', { origin, aloud: true, ...r, speech: r.speech || (r.ask ? '' : `${cap(name)} has not said anything yet.`) });
@@ -726,7 +728,7 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
     // Words from before a question are no answer to it, also when they would fit. They can still be sent after it
     if (quiz?.open(s.id)) return say(`${cap(names(sessions).get(s.id))} asks something now and waits for an answer, so nothing was sent.`);
     for (const o of turns) if (o !== t && isOpen(o)) o.crowd = t.crowd = true;
-    choose(s.id); return deliver(s, text, { ...ctx, turn: t });
+    choose(s.id, ctx.origin.key); return deliver(s, text, { ...ctx, turn: t });
   }
   // Who hears what a session does by itself. One request typed there does not take it from the user who hears of every session
   const listener = id => { const o = follows.get(id); return onPage(o) && control?.everySession ? null : o; };
@@ -863,7 +865,7 @@ export function createDesk({ claude, config = {}, publish, show = () => {}, mood
     if (!p) return say('I found no past session with that name.');
     if (opening.has(p.id)) return say(`${cap(name)} is already opening.`);
     if (turn) { turn.session = p.id; origin = { key: PAGE + p.id }; }
-    opening.set(p.id, { origin, name, turn, at: now() }); follows.set(p.id, origin); choose(p.id);
+    opening.set(p.id, { origin, name, turn, at: now() }); follows.set(p.id, origin); choose(p.id, origin.key);
     claude.follow(p.id);
     claude.resume(p).then(ok => { if (!ok && opening.delete(p.id)) opened('error', { origin, turn }, `${cap(name)} did not open. Check the PC.`); });
     return say(`Reopening ${name}, in normal permission mode. I'll tell you when it is ready.`);

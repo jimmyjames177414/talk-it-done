@@ -24,6 +24,7 @@ export function createAnswers({ store, claude, enabled, acts, typed, mode, wake,
   // With more than one that asks, the reply says whose answer it was
   const many = () => claude.sessions().sessions.filter(s => claude.status(s) === 'waiting').length > 1, whose = name => many() ? `${cap(name)}: ` : '';
   const reason = q => { if (!why.has(q.n)) why.set(q.n, kept(q.questions, wake)); return why.get(q.n); };
+  const read = (q, key) => now() - (heard.get(q.n)?.[key] ?? -Infinity) < HEARD_MS;      // this very question, with its choices, on this Echo
   const clean = t => toSpeech(t, wake), open = id => { const q = store.of(id); return q?.state === 'open' ? q : null; };
   const became = (q, words) => ({ on: `${words ? `${cap(words)}. ` : ''}It goes on.`, pc: 'It was answered at the PC.', shut: 'It was closed at the PC, without an answer from here.', lost: 'No word came back whether the answer was taken. Look at the session.', sent: 'The answer is on its way, and the session has not confirmed it yet.' })[q.state] || q.no;
 
@@ -65,7 +66,7 @@ export function createAnswers({ store, claude, enabled, acts, typed, mode, wake,
   const half = (q, key) => { const h = halves.get(key); return h?.n === q.n && h.until > now() ? h.choices : []; };
   async function spoken(q, s, name, key, text, named = false, older = false) {
     const who = whose(name), no = elsewhere(q, name); if (no) return say(acts() ? who + no : no, { code: 'waiting' });
-    if (!named && (doubt.has(q.n) || older)) return repeat(q, name, key);
+    if (!named && (older || doubt.has(q.n) || !read(q, key))) return repeat(q, name, key);      // a number is for what was heard, and that could have been another one
     const before = half(q, key), i = before.length, one = choiceOf(text, q.questions[i], wake);
     if (!one) return null; halves.delete(key);
     if (one.own && grave(one.own)) return say(who + ELSEWHERE(typed()));
@@ -77,7 +78,7 @@ export function createAnswers({ store, claude, enabled, acts, typed, mode, wake,
   // Nothing is sent, and the question is asked once more with its numbers
   const part = (q, key) => { const h = halves.get(key), i = half(q, key).length; if (i) h.until = now() + NEXT_MS; hears(q.n, key); return aloud(q.questions[i], wake); }, HOW = 'Say its number, or say, my answer is, and then your own words.';
   const again = (q, name, key) => say(`${whose(name)}I did not catch which one, so nothing was sent. ${part(q, key)} ${HOW}`, { listen: true }), repeat = (q, name, key) => say(`${cap(name)} asked: ${low(part(q, key))} ${HOW}`, { listen: true });
-  // Something was said that names no session. lay(session): for words that answer nothing from where they were said, as on the page in the browser. It is an answer only when it clearly is one of the choices, and only to what this Echo read out last, or to the session the user switched to or spoke to after that (since). One that was read out before that is asked once more first. null: it is none
+  // Something was said that names no session. lay(session): for words that answer nothing from where they were said, as on the page in the browser. It is an answer only when it clearly is one of the choices, and only to what this Echo read out: last, or before that when the user switched to its session or spoke to it from there since then (since). Any other one is asked once more first. null: it is none
   async function said(text, c, { key, check, sessions, all, current, since = 0, lay }) {
     if (!['prompt', 'select', 'ask'].includes(c.kind) || c.sure || check && YN.test(text)) return null;
     const mine = store.list().filter(q => open(q.session) === q && now() - Math.max(heard.get(q.n)?.[key] ?? -Infinity, told.get(q.n) ?? -Infinity) < HEARD_MS), own = current && open(current.id);
@@ -118,12 +119,13 @@ export function createAnswers({ store, claude, enabled, acts, typed, mode, wake,
   const soonKnown = s => store.wanted() && s.reg?.waitingFor !== 'permission prompt' && !open(s.id) && !s.question && now() - s.since * 1000 < KNOWN_MS;
 
   // ---- For the board. The page in the browser has it as the session wrote it, a Show as it is spoken, and only while a finger there may answer, or is told that it may not ----
+  // took: the questions of this session that have an answer from here, also while the next one stands there already. With a no, the last one that was sent to it was refused, so it has another one
   function row(s) {
     const q = store.of(s.id); if (!q) return {};
     const over = !['open', 'sent'].includes(q.state), web = typed(), read = web ? t => keysOut(plain(t)) : clean;
     if (!web && (!enabled() || !acts() || !claude.guarded(s))) return {};
     const no = web || !reason(q) ? '' : ELSEWHERE(false), all = !over && (web || reason(q) !== 'unheard');
-    return { quest: { n: q.n, state: over ? 'over' : q.state, web, no: over ? became(q, q.took ? taken(q.questions, q.took, read) : '') : no || q.no, good: q.state === 'on' || q.state === 'pc', now: !over && !web && !no && Object.values(heard.get(q.n) || {}).some(t => now() - t < STANDS_MS),
+    return { quest: { n: q.n, state: over ? 'over' : q.state, web, no: over ? became(q, q.took ? taken(q.questions, q.took, read) : '') : no || q.no, good: q.state === 'on' || q.state === 'pc', ...(web ? { took: store.list().filter(x => x.session === s.id && x.state === 'on' && !x.no).map(x => x.n) } : {}), now: !over && !web && !no && Object.values(heard.get(q.n) || {}).some(t => now() - t < STANDS_MS),
       list: all ? q.questions.map(x => ({ head: read(x.header), text: read(x.question), multi: x.multi, options: x.options.map(o => ({ label: read(o.label), about: read(o.description), ...(web && o.preview ? { code: keysOut(plain(`|${o.preview}`)).slice(1) } : {}) })) })) : [] } };
   }
   function look() { store.look(); for (const m of [heard, why, told, doubt]) for (const n of m.keys()) if (!store.get(n)) m.delete(n); }

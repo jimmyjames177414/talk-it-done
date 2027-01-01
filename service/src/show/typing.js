@@ -80,6 +80,6 @@ return{get high(){return HIGH+more},get asks(){return more>0},who:()=>box.hidden
  now(){look();return this.who()},
  // Words that were spoken into this session (talk.js). -> '' when they are on their way, else why not, and then they stand in the field when it is open. film: 'gone' when no video stood there
  speak(id,text,film){const s=find(id),y=wants(),t=s&&s.typed,no=!s?'That session has ended.':!y||!y.on?'Typing is switched off.':s.quest&&s.quest.state==='open'?'A question waits: click a choice.':s.no?s.no:t&&t.state==='wait'?'One request waits for this session already.':sent.get(id)?.going?'The last one is still on its way.':'';if(no){if(id===who)lay(id,text);return no}bring(id,text,true,film);return''},
- board(b){if(!b||!Array.isArray(b.sessions))return;board=b;news=true;others();look();if(o.board)o.board(b)},
+ board(b){if(!b||!Array.isArray(b.sessions))return;board=b;news=true;others();if(asks)asks.know(b.sessions);look();if(o.board)o.board(b)},
  // A new page is in the frame. What the PC tells it about the sessions is read here too
  loaded(){again=who;againT=now();news=false;try{const w=o.frame(),f=w.sessions;if(typeof f==='function')w.sessions=b=>{const r=f(b);this.board(b);return r}}catch{}}}}

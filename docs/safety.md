@@ -36,9 +36,9 @@ A session can stop with a question and a few choices. It stands in its terminal,
   The same for one that cannot be heard whole: with file names, code, a drawing beside a choice, or letters of another script. A Show also leaves out the buttons when a question does not fit on it with all its choices.
 - **That goes by a list of words, and it is a net with holes.** It is mostly English. It refuses many a harmless question, and one that hides what it is about gets through. What stands behind it is the guard, which has holes of its own.
 - **What you said has to be clear.** By voice a choice counts by its number, by its whole text, or by a part that fits no other choice. A choice with a word such as "not", "never" or "without" counts only by its number or its whole
-  text. A number that could be the place of one choice and stand in the text of another counts as neither. In doubt nothing is sent, and the question is asked again. When more than one session asks, an answer without a name
-  is for the question that was read out last on that Echo, or for the session you switched to after it, and the reply says whose it was. If it fits both, it asks back. It cannot tell a word that was heard wrong from one that was
-  meant.
+  text. A number that could be the place of one choice and stand in the text of another counts as neither. In doubt nothing is sent, and the question is asked again. An answer without a
+  name counts only for a question that was read out on that Echo. Any other one is read out first, and then you say it again. When more than one session asks, it is for the question that was read out last there, or for the session you
+  spoke to on that Echo after it, and the reply says whose it was. If it fits both, it asks back. It cannot tell a word that was heard wrong from one that was meant.
 - **For Claude it is your own word.** It cannot see that an answer came by voice or from the page.
 - Words from before a question are no answer to it. What you are writing when it goes, because somebody answered it elsewhere or the next one came, stays where it is, and Enter sends it nowhere.
 - Only whole answers go out: to this very question, sealed, and once. If anything goes wrong, the question stays in the terminal.
